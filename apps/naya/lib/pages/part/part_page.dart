@@ -6,6 +6,7 @@ import 'package:naya_s1000d/naya_s1000d.dart';
 import '../../entities/product/dm_figure_view.dart';
 import '../../entities/product/procedure_preview.dart';
 import '../../entities/product/product_content.dart';
+import '../../shared/ui/blueprint_backdrop.dart';
 import '../../shared/ui/components.dart';
 import '../../shared/ui/theme.dart';
 import '../../shared/ui/tokens.dart';
@@ -158,28 +159,15 @@ class _PartView extends StatelessWidget {
         ),
     ];
 
-    return CustomScrollView(
-      slivers: [
-        SliverToBoxAdapter(
-          child: _Hero(
-            content: content,
-            part: part,
-            faultCount: faults.length,
-            procedureCount: procedures.length,
-            onAsk: onAsk,
-          ),
-        ),
-        for (final (i, (label, title, body)) in sections.indexed)
-          SliverToBoxAdapter(
-            child: _Section(
-              number: i + 1,
-              label: label,
-              title: title,
-              child: body,
-            ),
-          ),
-        const SliverToBoxAdapter(child: SizedBox(height: NayaSpace.xxxl)),
-      ],
+    return _Layout(
+      hero: _Hero(
+        content: content,
+        part: part,
+        faultCount: faults.length,
+        procedureCount: procedures.length,
+        onAsk: onAsk,
+      ),
+      sections: sections,
     );
   }
 
@@ -212,6 +200,139 @@ class _PartView extends StatelessWidget {
   static int _rank(String kind) {
     final i = _procedureOrder.indexOf(kind);
     return i < 0 ? _procedureOrder.length : i;
+  }
+}
+
+/// Sayfa düzeni. Geniş ekranda bölümlerin solunda yapışık bir içindekiler
+/// listesi durur; tıklanınca o bölüme kayar. Dar ekranda tek sütun.
+class _Layout extends StatefulWidget {
+  const _Layout({required this.hero, required this.sections});
+
+  final Widget hero;
+  final List<(String, String, Widget)> sections;
+
+  @override
+  State<_Layout> createState() => _LayoutState();
+}
+
+class _LayoutState extends State<_Layout> {
+  late List<GlobalKey> _keys = _keysFor(widget.sections.length);
+
+  static List<GlobalKey> _keysFor(int n) => [
+    for (var i = 0; i < n; i++) GlobalKey(),
+  ];
+
+  @override
+  void didUpdateWidget(_Layout old) {
+    super.didUpdateWidget(old);
+    // Var olan anahtarlar korunur (bölümlerin durumu kaybolmasın).
+    final n = widget.sections.length;
+    if (_keys.length < n) {
+      _keys = [..._keys, ..._keysFor(n - _keys.length)];
+    } else if (_keys.length > n) {
+      _keys = _keys.sublist(0, n);
+    }
+  }
+
+  void _jump(int i) {
+    final target = _keys[i].currentContext;
+    if (target == null) return;
+    Scrollable.ensureVisible(
+      target,
+      duration: MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero
+          : NayaMotion.slow,
+      curve: NayaMotion.standard,
+      alignment: 0.05,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // Liste ortadaki 880 px'lik sütunun solundaki boşluğa sığınca görünür.
+    final wide = MediaQuery.sizeOf(context).width >= 1440;
+    final scroll = CustomScrollView(
+      slivers: [
+        SliverToBoxAdapter(child: widget.hero),
+        for (final (i, (label, title, body)) in widget.sections.indexed)
+          SliverToBoxAdapter(
+            child: _Section(
+              key: _keys[i],
+              number: i + 1,
+              label: label,
+              title: title,
+              child: body,
+            ),
+          ),
+        const SliverToBoxAdapter(child: SizedBox(height: 96)),
+      ],
+    );
+    if (!wide) return scroll;
+    return Stack(
+      children: [
+        scroll,
+        Positioned(
+          left: NayaSpace.xxxl,
+          bottom: NayaSpace.xxxl,
+          width: 180,
+          child: _Contents(
+            sections: [
+              for (final (label, title, _) in widget.sections) (label, title),
+            ],
+            onTap: _jump,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Geniş ekranda solda duran içindekiler: numara ve bölüm adı.
+class _Contents extends StatelessWidget {
+  const _Contents({required this.sections, required this.onTap});
+
+  final List<(String, String)> sections;
+  final ValueChanged<int> onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const TechLabel('Bu sayfada'),
+        const SizedBox(height: NayaSpace.md),
+        for (final (i, (label, _)) in sections.indexed)
+          InkWell(
+            onTap: () => onTap(i),
+            borderRadius: const BorderRadius.all(NayaRadius.sm),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              child: Row(
+                children: [
+                  Text(
+                    (i + 1).toString().padLeft(2, '0'),
+                    style: context.text.mono.copyWith(
+                      fontSize: 12,
+                      color: c.accent,
+                    ),
+                  ),
+                  const SizedBox(width: NayaSpace.md),
+                  Expanded(
+                    child: Text(
+                      label,
+                      style: context.text.small.copyWith(
+                        color: c.textSecondary,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+      ],
+    );
   }
 }
 
@@ -265,87 +386,96 @@ class _Hero extends StatelessWidget {
         ),
         border: Border(bottom: BorderSide(color: c.line)),
       ),
-      child: SafeArea(
-        bottom: false,
-        child: _Column(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const SizedBox(height: NayaSpace.md),
-              Row(
+      child: Stack(
+        children: [
+          const Positioned.fill(child: BlueprintBackdrop(height: 520)),
+          SafeArea(
+            bottom: false,
+            child: _Column(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  RoundIconButton(
-                    icon: Icons.arrow_back,
-                    tooltip: 'Geri',
-                    onPressed: () => Navigator.of(context).maybePop(),
+                  const SizedBox(height: NayaSpace.md),
+                  Row(
+                    children: [
+                      RoundIconButton(
+                        icon: Icons.arrow_back,
+                        tooltip: 'Geri',
+                        onPressed: () => Navigator.of(context).maybePop(),
+                      ),
+                      const SizedBox(width: NayaSpace.md),
+                      Expanded(
+                        child: TechLabel(
+                          [for (final p in path.take(path.length - 1)) p.name]
+                              .join('  ›  '),
+                        ),
+                      ),
+                    ],
                   ),
-                  const SizedBox(width: NayaSpace.md),
-                  Expanded(
-                    child: TechLabel(
-                      [for (final p in path.take(path.length - 1)) p.name]
-                          .join('  ›  '),
+                  SizedBox(height: wide ? NayaSpace.xxxl : NayaSpace.xl),
+                  Row(
+                    children: [
+                      Container(width: 24, height: 1, color: c.accent),
+                      const SizedBox(width: NayaSpace.md),
+                      TechLabel('Parça', color: c.accent),
+                      if (part.sns != null) ...[
+                        const SizedBox(width: NayaSpace.md),
+                        TechLabel('SNS ${part.sns}'),
+                      ],
+                    ],
+                  ),
+                  const SizedBox(height: NayaSpace.sm),
+                  Text(
+                    part.name,
+                    style: context.text.display.copyWith(
+                      fontSize: wide ? 64 : 40,
+                      height: 1.02,
+                      letterSpacing: wide ? -2.2 : -1,
+                      fontWeight: FontWeight.w600,
+                      color: c.text,
                     ),
                   ),
-                ],
-              ),
-              SizedBox(height: wide ? NayaSpace.xxxl : NayaSpace.xl),
-              Wrap(
-                spacing: NayaSpace.md,
-                runSpacing: NayaSpace.xs,
-                children: [
-                  if (part.sns != null) TechLabel('SNS ${part.sns}'),
-                  TechLabel('Parça', color: c.accent),
-                ],
-              ),
-              const SizedBox(height: NayaSpace.sm),
-              Text(
-                part.name,
-                style: context.text.display.copyWith(
-                  fontSize: wide ? 56 : 40,
-                  height: 1.02,
-                  letterSpacing: wide ? -1.6 : -1,
-                  color: c.text,
-                ),
-              ),
-              if (part.function != null) ...[
-                const SizedBox(height: NayaSpace.lg),
-                ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 620),
-                  child: Text(
-                    part.function!,
-                    style: context.text.body.copyWith(
-                      fontSize: wide ? 19 : 16,
-                      height: 1.5,
-                      color: c.textSecondary,
+                  if (part.function != null) ...[
+                    const SizedBox(height: NayaSpace.lg),
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 620),
+                      child: Text(
+                        part.function!,
+                        style: context.text.body.copyWith(
+                          fontSize: wide ? 19 : 16,
+                          height: 1.5,
+                          color: c.textSecondary,
+                        ),
+                      ),
                     ),
+                  ],
+                  const SizedBox(height: NayaSpace.xl),
+                  Wrap(
+                    spacing: NayaSpace.xxl,
+                    runSpacing: NayaSpace.md,
+                    children: [
+                      _Stat(value: faultCount, label: 'Olası arıza'),
+                      _Stat(value: procedureCount, label: 'Prosedür'),
+                      _Stat(
+                        value: content.childrenOf(part.id).length,
+                        label: 'Alt parça',
+                      ),
+                    ],
                   ),
-                ),
-              ],
-              const SizedBox(height: NayaSpace.xl),
-              Wrap(
-                spacing: NayaSpace.xxl,
-                runSpacing: NayaSpace.md,
-                children: [
-                  _Stat(value: faultCount, label: 'Olası arıza'),
-                  _Stat(value: procedureCount, label: 'Prosedür'),
-                  _Stat(
-                    value: content.childrenOf(part.id).length,
-                    label: 'Alt parça',
-                  ),
+                  if (onAsk != null) ...[
+                    const SizedBox(height: NayaSpace.xl),
+                    FilledButton.icon(
+                      onPressed: onAsk,
+                      icon: const Icon(Icons.chat_bubble_outline, size: 18),
+                      label: Text('${part.name} hakkında sor'),
+                    ),
+                  ],
+                  const SizedBox(height: NayaSpace.xxl),
                 ],
               ),
-              if (onAsk != null) ...[
-                const SizedBox(height: NayaSpace.xl),
-                FilledButton.icon(
-                  onPressed: onAsk,
-                  icon: const Icon(Icons.chat_bubble_outline, size: 18),
-                  label: Text('${part.name} hakkında sor'),
-                ),
-              ],
-              const SizedBox(height: NayaSpace.xl),
-            ],
+            ),
           ),
-        ),
+        ],
       ),
     );
   }
@@ -381,6 +511,7 @@ class _Stat extends StatelessWidget {
 /// Numaralı bölüm: solda "01", başlık ve içerik.
 class _Section extends StatelessWidget {
   const _Section({
+    super.key,
     required this.number,
     required this.label,
     required this.title,
@@ -401,23 +532,35 @@ class _Section extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            // Üst satır "01 — ANLATIM", altında başlık; ikisi de aynı
+            // sol çizgiden başlar.
+            Container(height: 1, color: c.line),
+            const SizedBox(height: NayaSpace.lg),
             Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
               children: [
                 Text(
                   number.toString().padLeft(2, '0'),
                   style: context.text.mono.copyWith(
-                    fontSize: 13,
+                    fontSize: 12,
                     color: c.accent,
                   ),
                 ),
-                const SizedBox(width: NayaSpace.md),
-                Expanded(
-                  child: SectionHeader(label: label, title: title),
-                ),
+                const SizedBox(width: NayaSpace.sm),
+                Container(width: 16, height: 1, color: c.accent),
+                const SizedBox(width: NayaSpace.sm),
+                TechLabel(label),
               ],
             ),
-            const SizedBox(height: NayaSpace.lg),
+            const SizedBox(height: NayaSpace.sm),
+            Text(
+              title,
+              style: context.text.heading.copyWith(
+                fontSize: 26,
+                letterSpacing: -0.6,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: NayaSpace.xl),
             child,
           ],
         ),

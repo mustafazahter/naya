@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -95,8 +97,7 @@ class _WorkspaceSplitState extends State<WorkspaceSplit>
   }
 
   void _glideTo(double target) {
-    final reduce = MediaQuery.of(context).disableAnimations;
-    if (reduce) {
+    if (MediaQuery.disableAnimationsOf(context)) {
       _value.value = target;
       return;
     }
@@ -182,7 +183,8 @@ class _WorkspaceSplitState extends State<WorkspaceSplit>
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, box) {
-        const handle = 28.0;
+        // Görünen kısım ince; dokunma alanı parmağa yetecek kadar.
+        const handle = 32.0;
         final usable = box.maxHeight - handle;
         // Viewer en az bu yükseklikte kurulur, gerisi kırpılır: 1 px'e inince
         // kadraj ve en-boy oranı bozuluyor, yeniden açılınca model kayıyordu.
@@ -203,7 +205,7 @@ class _WorkspaceSplitState extends State<WorkspaceSplit>
                       // Üstteki geri düğmesi ve başlık görünür kalsın.
                       alignment: Alignment.topCenter,
                       minHeight: 0,
-                      maxHeight: topHeight < minViewer ? minViewer : topHeight,
+                      maxHeight: math.max(topHeight, minViewer),
                       child: _Hidden(hidden: ratio < 0.03, child: widget.top),
                     ),
                   ),
@@ -287,35 +289,43 @@ class _Handle extends StatelessWidget {
         : ratio > 0.97
         ? 'Sohbeti aç'
         : null;
+    // Görünen kısım ince bir çizgi ve küçük bir hap; dokunma alanı onun
+    // çevresindeki saydam şerit.
     return ExcludeSemantics(
-      child: Container(
+      child: SizedBox(
         height: height,
-        decoration: BoxDecoration(
-          color: c.surface,
-          border: Border(
-            top: BorderSide(color: c.line),
-            bottom: BorderSide(color: c.line),
-          ),
-        ),
-        alignment: Alignment.center,
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
+        child: Stack(
+          alignment: Alignment.center,
           children: [
-            Container(
-              width: 36,
-              height: 4,
-              decoration: BoxDecoration(
-                color: c.lineStrong,
-                borderRadius: BorderRadius.circular(2),
-              ),
+            Positioned(
+              left: 0,
+              right: 0,
+              top: 0,
+              child: Container(height: 1, color: c.line),
             ),
-            if (hint != null) ...[
-              const SizedBox(width: NayaSpace.sm),
-              Text(
-                hint,
-                style: context.text.small.copyWith(color: c.textSecondary),
-              ),
-            ],
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Container(
+                  width: 28,
+                  height: 3,
+                  decoration: BoxDecoration(
+                    color: c.lineStrong,
+                    borderRadius: const BorderRadius.all(NayaRadius.pill),
+                  ),
+                ),
+                if (hint != null) ...[
+                  const SizedBox(width: NayaSpace.sm),
+                  Text(
+                    hint,
+                    style: context.text.small.copyWith(
+                      fontSize: 12,
+                      color: c.textSecondary,
+                    ),
+                  ),
+                ],
+              ],
+            ),
           ],
         ),
       ),

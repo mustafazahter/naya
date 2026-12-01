@@ -5,6 +5,7 @@ import 'package:naya_s1000d/naya_s1000d.dart';
 import '../../entities/product/dm_figure_view.dart';
 import '../../entities/product/product_content.dart';
 import '../../shared/api/api_client.dart';
+import '../../shared/ui/blueprint_backdrop.dart';
 import '../../shared/ui/components.dart';
 import '../../shared/ui/theme.dart';
 import '../../shared/ui/tokens.dart';
@@ -139,113 +140,139 @@ class _ReaderState extends State<_Reader> {
   Widget build(BuildContext context) {
     final c = context.colors;
     final steps = _steps;
+    final narrow = MediaQuery.sizeOf(context).width < 700;
     final progress = steps.isEmpty ? null : _done.length / steps.length;
     final ctx = _ReaderContext(
       productId: widget.productId,
       onOpenModule: widget.onOpenModule,
     );
 
-    return SafeArea(
-      bottom: false,
-      child: Column(
-        children: [
-          _BackRow(
-            trailing: TechLabel(
-              steps.isEmpty
-                  ? _kinds[doc.contentType] ?? doc.contentType
-                  : '${_done.length} / ${steps.length} adım',
-              color: _done.length == steps.length && steps.isNotEmpty
-                  ? c.accent
-                  : null,
-            ),
-          ),
-          const SizedBox(height: NayaSpace.md),
-          // İnce ilerleme çizgisi; yalnız prosedürde.
-          SizedBox(
-            height: 2,
-            child: progress == null
-                ? null
-                : TweenAnimationBuilder<double>(
-                    tween: Tween(end: progress),
-                    duration: NayaMotion.base,
-                    curve: NayaMotion.standard,
-                    builder: (context, value, _) => LinearProgressIndicator(
-                      value: value,
-                      minHeight: 2,
-                      backgroundColor: c.line,
-                      color: c.accent,
-                    ),
-                  ),
-          ),
-          Expanded(
-            child: Align(
-              alignment: Alignment.topCenter,
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 720),
-                child: ListView(
-                  padding: const EdgeInsets.fromLTRB(
-                    NayaSpace.gutter,
-                    NayaSpace.xl,
-                    NayaSpace.gutter,
-                    NayaSpace.xxxl,
-                  ),
-                  children: [
-                    TechLabel(_kinds[doc.contentType] ?? doc.contentType),
-                    const SizedBox(height: NayaSpace.sm),
-                    Text(doc.techName, style: context.text.display),
-                    if (doc.infoName != null)
-                      Text(
-                        doc.infoName!,
-                        style: context.text.title.copyWith(
-                          color: c.textSecondary,
-                        ),
-                      ),
-                    const SizedBox(height: NayaSpace.md),
-                    SelectableText(
-                      '${doc.code}',
-                      style: context.text.mono.copyWith(
-                        fontSize: 11,
-                        color: c.textMuted,
-                      ),
-                    ),
-                    if (doc.requirements case final r?) ...[
-                      const SizedBox(height: NayaSpace.xxl),
-                      _Requirements(r, ctx: ctx),
-                    ],
-                    const SizedBox(height: NayaSpace.xxl),
-                    for (final block in doc.blocks)
-                      if (block is DmIsolation)
-                        _IsolationFlow(blocks: block.blocks, ctx: ctx)
-                      else if (block is DmStep)
-                        _StepTile(
-                          step: block,
-                          done: _done.contains(block.number),
-                          isLast: block == steps.last,
-                          ctx: ctx,
-                          onToggle: () => setState(() {
-                            if (!_done.remove(block.number)) {
-                              _done.add(block.number);
-                            }
-                          }),
-                        )
-                      else
-                        _Block(block, ctx: ctx),
-                    if (doc.closing.isNotEmpty) ...[
-                      const SizedBox(height: NayaSpace.xxl),
-                      const SectionHeader(
-                        label: 'Bitince',
-                        title: 'Sonraki işlem',
-                      ),
-                      const SizedBox(height: NayaSpace.md),
-                      for (final block in doc.closing) _Block(block, ctx: ctx),
-                    ],
-                  ],
+    return Stack(
+      children: [
+        const Positioned.fill(child: BlueprintBackdrop(height: 460)),
+        SafeArea(
+          bottom: false,
+          child: Column(
+            children: [
+              _BackRow(
+                trailing: TechLabel(
+                  steps.isEmpty
+                      ? _kinds[doc.contentType] ?? doc.contentType
+                      : '${_done.length} / ${steps.length} adım',
+                  color: _done.length == steps.length && steps.isNotEmpty
+                      ? c.accent
+                      : null,
                 ),
               ),
-            ),
+              const SizedBox(height: NayaSpace.md),
+              // İnce ilerleme çizgisi; yalnız prosedürde.
+              SizedBox(
+                height: 2,
+                child: progress == null
+                    ? null
+                    : TweenAnimationBuilder<double>(
+                        tween: Tween(end: progress),
+                        duration: NayaMotion.base,
+                        curve: NayaMotion.standard,
+                        builder: (context, value, _) => LinearProgressIndicator(
+                          value: value,
+                          minHeight: 2,
+                          backgroundColor: c.line,
+                          color: c.accent,
+                        ),
+                      ),
+              ),
+              Expanded(
+                child: Align(
+                  alignment: Alignment.topCenter,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 720),
+                    child: ListView(
+                      padding: const EdgeInsets.fromLTRB(
+                        NayaSpace.gutter,
+                        NayaSpace.xl,
+                        NayaSpace.gutter,
+                        NayaSpace.xxxl,
+                      ),
+                      children: [
+                        Row(
+                          children: [
+                            Container(width: 24, height: 1, color: c.accent),
+                            const SizedBox(width: NayaSpace.md),
+                            TechLabel(
+                              _kinds[doc.contentType] ?? doc.contentType,
+                              color: c.accent,
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: NayaSpace.md),
+                        Text(
+                          doc.techName,
+                          style: context.text.display.copyWith(
+                            fontSize: narrow ? 34 : 48,
+                            height: 1.04,
+                            letterSpacing: narrow ? -0.9 : -1.6,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        if (doc.infoName != null) ...[
+                          const SizedBox(height: NayaSpace.xs),
+                          Text(
+                            doc.infoName!,
+                            style: context.text.title.copyWith(
+                              color: c.textSecondary,
+                            ),
+                          ),
+                        ],
+                        const SizedBox(height: NayaSpace.md),
+                        SelectableText(
+                          '${doc.code}',
+                          style: context.text.mono.copyWith(
+                            fontSize: 11,
+                            color: c.textMuted,
+                          ),
+                        ),
+                        if (doc.requirements case final r?) ...[
+                          const SizedBox(height: NayaSpace.xxl),
+                          _Requirements(r, ctx: ctx),
+                        ],
+                        const SizedBox(height: NayaSpace.xxl),
+                        for (final block in doc.blocks)
+                          if (block is DmIsolation)
+                            _IsolationFlow(blocks: block.blocks, ctx: ctx)
+                          else if (block is DmStep)
+                            _StepTile(
+                              step: block,
+                              done: _done.contains(block.number),
+                              isLast: block == steps.last,
+                              ctx: ctx,
+                              onToggle: () => setState(() {
+                                if (!_done.remove(block.number)) {
+                                  _done.add(block.number);
+                                }
+                              }),
+                            )
+                          else
+                            _Block(block, ctx: ctx),
+                        if (doc.closing.isNotEmpty) ...[
+                          const SizedBox(height: NayaSpace.xxl),
+                          const SectionHeader(
+                            label: 'Bitince',
+                            title: 'Sonraki işlem',
+                          ),
+                          const SizedBox(height: NayaSpace.md),
+                          for (final block in doc.closing)
+                            _Block(block, ctx: ctx),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }
@@ -873,6 +900,13 @@ class _IsolationFlowState extends State<_IsolationFlow> {
         AnimatedSwitcher(
           duration: NayaMotion.base,
           switchInCurve: NayaMotion.decelerate,
+          // Kart sütunun tam genişliğinde dursun; varsayılan düzen onu
+          // ortalayıp kendi genişliğine sıkıştırıyordu (sağa kayıyordu).
+          layoutBuilder: (current, previous) => Stack(
+            fit: StackFit.passthrough,
+            alignment: Alignment.topLeft,
+            children: [...previous, ?current],
+          ),
           transitionBuilder: (child, animation) => FadeTransition(
             opacity: animation,
             child: SlideTransition(
