@@ -1,12 +1,12 @@
 {
-    "name": "naya",
-    "short_name": "naya",
+    "name": "NAYA",
+    "short_name": "NAYA",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
-    "orientation": "portrait-primary",
+    "background_color": "#0A0C0F",
+    "theme_color": "#0A0C0F",
+    "description": "S1000D belgelerinden 3B teşhis ve bakım asistanı.",
+    "orientation": "any",
     "prefer_related_applications": false,
     "icons": [
         {
