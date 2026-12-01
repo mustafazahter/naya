@@ -6,7 +6,7 @@
 
   <meta charset="UTF-8">
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
-  <meta name="viewport" content="width=device-width, initial-scale=1>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="NAYA: S1000D belgelerinden 3B teşhis ve bakım asistanı.">
   <meta name="theme-color" content="#0A0C0F" media="(prefers-color-scheme: dark)">
   <meta name="theme-color" content="#F3F5F7" media="(prefers-color-scheme: light)">
@@ -221,7 +221,7 @@
       var asamalar = [[0, 'Arayüz hazırlanıyor'], [2.5, 'Çizim motoru yükleniyor'], [6, 'Kütüphane açılıyor'], [14, 'Bağlantı yavaş, az kaldı']];
       // Bu sürede açılmazsa (betik inmedi, hata) sonsuza dek beklemesin.
       var zamanAsimi = 60;
-      var yazilan = -1;
+      var yazilan = -1, duruyor = false;
       var basla = performance.now(), gosterilen = 0, hedef = 0, hazir = false, bitti = false, simdiki = 0;
 
       function kare(now) {
@@ -239,6 +239,7 @@
         if (!hazir && t > zamanAsimi) {
           degistir('Açılamadı · sayfayı yenile');
           root.setAttribute('aria-valuetext', 'Açılamadı, sayfayı yenileyin');
+          duruyor = true;
           return;
         }
         for (var i = asamalar.length - 1; i >= 0; i--) {
@@ -263,7 +264,13 @@
           setTimeout(function () { root.remove(); }, 1200);
         }, bekle);
       }
-      function hazirOl() { if (!hazir) { hazir = true; degistir('Hazır'); } }
+      function hazirOl() {
+        if (hazir) return;
+        hazir = true;
+        degistir('Hazır');
+        // Zaman aşımından sonra geç de olsa açıldıysa sayaç yeniden döner.
+        if (duruyor) { duruyor = false; requestAnimationFrame(kare); }
+      }
 
       window.addEventListener('flutter-first-frame', hazirOl);
       // Olay gelmezse (eski motor) Flutter görünümü eklendikten 4 sn sonra.
