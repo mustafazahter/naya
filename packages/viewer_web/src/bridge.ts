@@ -29,4 +29,6 @@ export type ViewerEvent =
   /** Viewer'a odaklıyken Esc: uygulama açık kartı kapatır. */
   | { type: "escape" }
   /** Yarıda kesilen tarama da biter; [id] hangi taramanın bittiğini söyler. */
-  | { type: "scanDone"; id: number };
+  | { type: "scanDone"; id: number }
+  /** Görünümün gerçek durumu; uygulamanın düğmeleri bunu gösterir. */
+  | { type: "state"; xray: boolean; exploded: boolean; isolated: string | null; selected: string | null };

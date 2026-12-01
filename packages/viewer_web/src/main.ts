@@ -14,6 +14,12 @@ const viewer = new NayaViewer({
     partName.textContent = id ? readable(id) : "";
     send({ type: "partTap", part: id });
   },
+  onStateChange(state) {
+    send({ type: "state", ...state });
+    for (const [id, on] of [["explode", state.exploded], ["xray", state.xray]] as const) {
+      $(id).setAttribute("aria-pressed", String(on));
+    }
+  },
 });
 
 // Tıklayınca klavye odağı iframe'e geçer; Esc uygulamaya da ulaşsın.
@@ -122,6 +128,8 @@ window.addEventListener("message", (e: MessageEvent<ViewerCommand>) => {
       void viewer.reset();
       break;
   }
+  // Komut yerine gelmese de (bulunamayan parça) uygulama gerçek durumu görsün.
+  if (command && command.type !== "insets" && command.type !== "load") viewer.emitState(true);
 });
 
 // Geliştirirken tarayıcı konsolundan denemek için.

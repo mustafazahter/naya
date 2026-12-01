@@ -113,6 +113,8 @@ class _ModelFrameState extends State<ModelFrame> {
       case 'scanDone':
         final id = data['id'];
         if (id is num) widget.onScanDone?.call(id.toInt());
+      case 'state':
+        widget.controller.applyState(data.cast<String, Object?>());
     }
   }
 

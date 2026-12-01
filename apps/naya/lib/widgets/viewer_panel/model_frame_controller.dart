@@ -15,6 +15,24 @@ class ModelFrameController {
   /// durumu görsün diye burada.
   final exploded = ValueNotifier<bool>(false);
 
+  /// Diğer parçalar saydam mı (X-ışını ya da teşhis vurgusu)?
+  final xrayOn = ValueNotifier<bool>(false);
+
+  /// Yalnız gösterilen parça (düğüm adı); null bütün model.
+  final isolated = ValueNotifier<String?>(null);
+
+  /// Viewer'da seçili parça (düğüm adı).
+  final selected = ValueNotifier<String?>(null);
+
+  /// Viewer'ın bildirdiği gerçek durum. Düğmeler kendi tahminini değil
+  /// bunu gösterir; sıfırlama ve teşhis vurgusu da düğmelere yansır.
+  void applyState(Map<String, Object?> state) {
+    exploded.value = state['exploded'] == true;
+    xrayOn.value = state['xray'] == true;
+    isolated.value = state['isolated'] as String?;
+    selected.value = state['selected'] as String?;
+  }
+
   /// Süren taramanın numarası ve bitince tamamlanacak olan.
   int _scanId = 0;
   Completer<bool>? _scan;
@@ -51,6 +69,11 @@ class ModelFrameController {
   void detach() {
     _send = null;
     _endScan(false);
+    // Yeni viewer sıfırdan açılacak; düğmeler eski durumu göstermesin.
+    exploded.value = false;
+    xrayOn.value = false;
+    isolated.value = null;
+    selected.value = null;
   }
 
   void explode(double amount) {
@@ -60,7 +83,12 @@ class ModelFrameController {
     send({'type': 'explode', 'amount': amount});
   }
 
-  void xray(bool enabled) => _send?.call({'type': 'xray', 'enabled': enabled});
+  void xray(bool enabled) {
+    final send = _send;
+    if (send == null) return;
+    xrayOn.value = enabled;
+    send({'type': 'xray', 'enabled': enabled});
+  }
 
   /// Modelin üstüne çizilen düğme ve yazıların kapladığı kenarlar
   /// (mantıksal piksel). Viewer kadrajı bunlara göre ayarlar; parçalar
@@ -115,12 +143,18 @@ class ModelFrameController {
   void reset() {
     _endScan(false);
     exploded.value = false;
+    xrayOn.value = false;
+    isolated.value = null;
+    selected.value = null;
     _send?.call({'type': 'reset'});
   }
 
   void dispose() {
     detach();
     exploded.dispose();
+    xrayOn.dispose();
+    isolated.dispose();
+    selected.dispose();
   }
 
   static List<Map<String, Object?>> _weighted(Map<String, double> weights) => [

@@ -18,13 +18,13 @@ class ModelViewerPanel extends StatefulWidget {
     required this.productTitle,
     required this.viewerQuery,
     required this.onPartTap,
+    this.onEmptyTap,
     this.focusPart,
     this.onBack,
     this.controller,
     this.partLabel,
     this.onOpenDetails,
     this.subtitle = '3D · sürükle ve döndür',
-    this.credit,
   });
 
   final String productTitle;
@@ -32,6 +32,9 @@ class ModelViewerPanel extends StatefulWidget {
   /// Viewer'a giden sorgu, örneğin `embed&model=./models/bicycle.glb`.
   final String viewerQuery;
   final ValueChanged<String> onPartTap;
+
+  /// Modelde boşluğa dokunuldu: seçim kalktı, açık kart kapanabilir.
+  final VoidCallback? onEmptyTap;
 
   /// Teşhiste bulunan parça (düğüm adı). Model yüklenince kamera ona
   /// yaklaşır, diğer parçalar saydamlaşır.
@@ -52,17 +55,12 @@ class ModelViewerPanel extends StatefulWidget {
   /// Üst çubukta başlığın altındaki satır.
   final String subtitle;
 
-  /// Modelin atfı (CC BY); sağ altta küçük yazılır.
-  final String? credit;
-
   @override
   State<ModelViewerPanel> createState() => _ModelViewerPanelState();
 }
 
 class _ModelViewerPanelState extends State<ModelViewerPanel> {
   late final _controller = widget.controller ?? ModelFrameController();
-  var _xray = false;
-  var _isolated = false;
   String? _selected;
 
   /// Yükleme ekranının durumu. Ekran kapanış animasyonu bitince kalkar.
@@ -74,23 +72,40 @@ class _ModelViewerPanelState extends State<ModelViewerPanel> {
   void _onPartTap(String? id) {
     // İzole görünümde boşluğa dokunmak seçimi kaldırmasın; yoksa "bütün
     // modeli göster" düğmesi de kaybolur.
-    if (id == null && _isolated) return;
+    if (id == null && _controller.isolated.value != null) return;
     setState(() => _selected = id);
-    if (id != null) widget.onPartTap(id);
+    if (id != null) {
+      widget.onPartTap(id);
+    } else {
+      widget.onEmptyTap?.call();
+    }
   }
 
   /// Seçili parçayı tek başına gösterir ya da bütün modele döner.
   void _toggleIsolate() {
+    if (_controller.isolated.value != null) {
+      _controller.isolated.value = null;
+      _controller.isolate(null);
+      return;
+    }
     final part = _selected;
     if (part == null) return;
-    setState(() => _isolated = !_isolated);
-    _controller.isolate(_isolated ? part : null);
+    _controller.isolated.value = part;
+    _controller.isolate(part);
+  }
+
+  /// Viewer seçimi kendisi de değiştirir (sıfırlama, tarama, odak); alt
+  /// satır ve düğmeler onun gerçek durumunu göstersin.
+  void _syncSelection() {
+    final selected = _controller.selected.value;
+    if (selected != _selected && mounted) setState(() => _selected = selected);
   }
 
   @override
   void initState() {
     super.initState();
     _selected = widget.focusPart;
+    _controller.selected.addListener(_syncSelection);
   }
 
   final _topBarKey = GlobalKey();
@@ -125,6 +140,7 @@ class _ModelViewerPanelState extends State<ModelViewerPanel> {
 
   @override
   void dispose() {
+    _controller.selected.removeListener(_syncSelection);
     // Dışarıdan verilen denetleyiciyi sahibi kapatır.
     if (widget.controller == null) _controller.dispose();
     super.dispose();
@@ -140,11 +156,7 @@ class _ModelViewerPanelState extends State<ModelViewerPanel> {
   }
 
   void _reset() {
-    setState(() {
-      _xray = false;
-      _isolated = false;
-      _selected = null;
-    });
+    setState(() => _selected = null);
     _controller.reset();
   }
 
@@ -153,7 +165,6 @@ class _ModelViewerPanelState extends State<ModelViewerPanel> {
     // Düğmeler ve yazılar yerleşince ölçülür; ekran döner ya da parça
     // seçilip yeni düğme çıkarsa yeniden.
     WidgetsBinding.instance.addPostFrameCallback((_) => _reportInsets());
-    final c = context.colors;
     return Stack(
       children: [
         Positioned.fill(
@@ -200,6 +211,28 @@ class _ModelViewerPanelState extends State<ModelViewerPanel> {
               ),
             ),
           ),
+        // Üstteki başlık ve alt satır, model ne renk olursa olsun okunsun:
+        // zeminin renginden saydama inen ince bir perde.
+        Positioned(
+          left: 0,
+          right: 0,
+          top: 0,
+          height: 132,
+          child: IgnorePointer(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    context.colors.viewportTop.withValues(alpha: 0.92),
+                    context.colors.viewportTop.withValues(alpha: 0),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
         Positioned(
           left: NayaSpace.md,
           right: NayaSpace.md,
@@ -244,14 +277,14 @@ class _ModelViewerPanelState extends State<ModelViewerPanel> {
                       ),
                     ),
                     const SizedBox(height: NayaSpace.sm),
-                    RoundIconButton(
-                      icon: Icons.blur_on,
-                      tooltip: 'X-ışını',
-                      selected: _xray,
-                      onPressed: () {
-                        setState(() => _xray = !_xray);
-                        _controller.xray(_xray);
-                      },
+                    ValueListenableBuilder(
+                      valueListenable: _controller.xrayOn,
+                      builder: (context, on, _) => RoundIconButton(
+                        icon: Icons.blur_on,
+                        tooltip: on ? 'X-ışınını kapat' : 'X-ışını',
+                        selected: on,
+                        onPressed: () => _controller.xray(!on),
+                      ),
                     ),
                     const SizedBox(height: NayaSpace.sm),
                     RoundIconButton(
@@ -259,82 +292,59 @@ class _ModelViewerPanelState extends State<ModelViewerPanel> {
                       tooltip: 'Görünümü sıfırla',
                       onPressed: _reset,
                     ),
-                    // Yalnız bir parça seçiliyken anlamlı.
-                    if (_selected != null) ...[
-                      const SizedBox(height: NayaSpace.sm),
-                      RoundIconButton(
-                        icon: Icons.filter_center_focus,
-                        tooltip: _isolated
-                            ? 'Bütün modeli göster'
-                            : 'Yalnız bunu göster',
-                        selected: _isolated,
-                        onPressed: _toggleIsolate,
-                      ),
-                    ],
+                    // Yalnız bir parça seçiliyken ya da izole görünümdeyken
+                    // anlamlı.
+                    ValueListenableBuilder(
+                      valueListenable: _controller.isolated,
+                      builder: (context, isolated, _) {
+                        if (_selected == null && isolated == null) {
+                          return const SizedBox.shrink();
+                        }
+                        return Padding(
+                          padding: const EdgeInsets.only(top: NayaSpace.sm),
+                          child: RoundIconButton(
+                            icon: Icons.filter_center_focus,
+                            tooltip: isolated != null
+                                ? 'Bütün modeli göster'
+                                : 'Yalnız bunu göster',
+                            selected: isolated != null,
+                            onPressed: _toggleIsolate,
+                          ),
+                        );
+                      },
+                    ),
                   ],
                 ),
               ),
             ),
           ),
         ),
-        // Seçili parça solda, atıf sağda; aynı satırda oldukları için uzun
-        // bir parça adı atfın üstüne binmez, kısalır.
+        // Seçili parça sol altta okunur bir hapın içinde; ayrıntılara
+        // giden bağlantı da onun parçası. Model ne renk olursa olsun
+        // (vurgu, X-ışını) yazı zeminsiz kalmaz.
         Positioned(
-          left: NayaSpace.lg,
-          right: NayaSpace.lg,
-          bottom: NayaSpace.lg,
-          child: _ShowWhen(
-            visible: _ready,
-            child: Row(
-              key: _bottomRowKey,
-              children: [
-                Container(
-                  width: 6,
-                  height: 6,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: _selected == null ? c.platinum : c.accent,
+          left: NayaSpace.md,
+          right: NayaSpace.md,
+          bottom: NayaSpace.md,
+          child: SafeArea(
+            top: false,
+            child: _ShowWhen(
+              visible: _ready,
+              child: Align(
+                alignment: Alignment.bottomLeft,
+                child: PointerInterceptor(
+                  child: _PartChip(
+                    key: _bottomRowKey,
+                    label: _selected == null
+                        ? null
+                        : widget.partLabel?.call(_selected!) ?? _selected!,
+                    onOpenDetails:
+                        _selected == null || widget.onOpenDetails == null
+                        ? null
+                        : () => widget.onOpenDetails!(_selected!),
                   ),
                 ),
-                const SizedBox(width: NayaSpace.sm),
-                Expanded(
-                  child: Text(
-                    turkishUpperCase(
-                      _selected == null
-                          ? 'Parçaya dokun'
-                          : widget.partLabel?.call(_selected!) ?? _selected!,
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: context.text.label.copyWith(color: c.textSecondary),
-                  ),
-                ),
-                if (_selected != null && widget.onOpenDetails != null) ...[
-                  const SizedBox(width: NayaSpace.md),
-                  PointerInterceptor(
-                    child: _DetailsButton(
-                      onPressed: () => widget.onOpenDetails!(_selected!),
-                    ),
-                  ),
-                ],
-                if (widget.credit != null) ...[
-                  const SizedBox(width: NayaSpace.md),
-                  // Uzun atıf telefonda satırı taşırıp parça adını siliyordu;
-                  // en fazla yarı genişlik, gerekirse iki satır.
-                  Flexible(
-                    child: Text(
-                      widget.credit!,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      textAlign: TextAlign.end,
-                      style: context.text.small.copyWith(
-                        fontSize: 11,
-                        color: c.textMuted,
-                      ),
-                    ),
-                  ),
-                ],
-              ],
+              ),
             ),
           ),
         ),
@@ -364,6 +374,107 @@ class _ShowWhen extends StatelessWidget {
   }
 }
 
+/// Sol alttaki hap: seçim yokken ipucu, seçiliyken parçanın adı ve
+/// (verildiyse) ayrıntılar bağlantısı. Değişirken genişliği yumuşakça
+/// uyar, yazı kayarak değişir.
+class _PartChip extends StatelessWidget {
+  const _PartChip({super.key, required this.label, this.onOpenDetails});
+
+  final String? label;
+  final VoidCallback? onOpenDetails;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final selected = label != null;
+    final text = turkishUpperCase(label ?? 'Parçaya dokun');
+    return AnimatedSize(
+      duration: NayaMotion.base,
+      curve: NayaMotion.standard,
+      alignment: Alignment.centerLeft,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 420),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: c.surface.withValues(alpha: 0.9),
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(
+              color: selected ? c.accent.withValues(alpha: 0.5) : c.line,
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: c.background.withValues(alpha: 0.18),
+                blurRadius: 18,
+                offset: const Offset(0, 6),
+              ),
+            ],
+          ),
+          child: Padding(
+            padding: EdgeInsets.only(
+              left: NayaSpace.md,
+              right: onOpenDetails == null ? NayaSpace.md : 4,
+              top: 4,
+              bottom: 4,
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                AnimatedContainer(
+                  duration: NayaMotion.base,
+                  width: 7,
+                  height: 7,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: selected ? c.accent : c.textMuted,
+                  ),
+                ),
+                const SizedBox(width: NayaSpace.sm),
+                Flexible(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    child: AnimatedSwitcher(
+                      duration: NayaMotion.base,
+                      switchInCurve: NayaMotion.decelerate,
+                      switchOutCurve: NayaMotion.accelerate,
+                      transitionBuilder: (child, animation) => FadeTransition(
+                        opacity: animation,
+                        child: SlideTransition(
+                          position: Tween(
+                            begin: const Offset(0, 0.35),
+                            end: Offset.zero,
+                          ).animate(animation),
+                          child: child,
+                        ),
+                      ),
+                      layoutBuilder: (current, previous) => Stack(
+                        alignment: Alignment.centerLeft,
+                        children: [...previous, ?current],
+                      ),
+                      child: Text(
+                        text,
+                        key: ValueKey(text),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: context.text.label.copyWith(
+                          color: selected ? c.text : c.textSecondary,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                if (onOpenDetails != null) ...[
+                  const SizedBox(width: NayaSpace.md),
+                  _DetailsButton(onPressed: onOpenDetails!),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// Seçili parçanın ayrıntı sayfasını açan küçük hap düğme.
 class _DetailsButton extends StatelessWidget {
   const _DetailsButton({required this.onPressed});
@@ -381,8 +492,8 @@ class _DetailsButton extends StatelessWidget {
         customBorder: const StadiumBorder(),
         child: Padding(
           padding: const EdgeInsets.symmetric(
-            horizontal: NayaSpace.lg,
-            vertical: 10,
+            horizontal: NayaSpace.md,
+            vertical: 8,
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
