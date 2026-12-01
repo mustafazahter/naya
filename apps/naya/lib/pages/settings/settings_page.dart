@@ -5,6 +5,7 @@ import '../../entities/session/session.dart';
 import '../../features/ai_settings/ai_settings.dart';
 import '../../features/sign_in/sign_in.dart';
 import '../../shared/api/api_client.dart';
+import '../../shared/preferences/theme_preference.dart';
 import '../../shared/ui/components.dart';
 import '../../shared/ui/page_shell.dart';
 import '../../shared/ui/theme.dart';
@@ -22,10 +23,12 @@ class SettingsPage extends ConsumerWidget {
     final account = session.value;
     return PageShell(
       label: 'Ayarlar',
-      title: 'Hesap ve yapay zekâ',
+      title: 'Ayarlar',
+      intro: 'Görünüm, hesabın ve yapay zekâ modelleri.',
       children: [
+        const _Section(number: 1, title: 'Görünüm', child: _ThemePicker()),
         _Section(
-          number: 1,
+          number: 2,
           title: 'Hesap',
           child: switch (session) {
             AsyncLoading() => const SkeletonBlock(height: 72),
@@ -35,11 +38,11 @@ class SettingsPage extends ConsumerWidget {
         ),
         if (account != null) ...[
           const _Section(
-            number: 2,
+            number: 3,
             title: 'OpenRouter anahtarı',
             child: _KeyCard(),
           ),
-          const _Section(number: 3, title: 'Modeller', child: _RolesCard()),
+          const _Section(number: 4, title: 'Modeller', child: _RolesCard()),
         ],
       ],
     );
@@ -78,6 +81,161 @@ class _Section extends StatelessWidget {
           const SizedBox(height: NayaSpace.md),
           child,
         ],
+      ),
+    );
+  }
+}
+
+/// Tema seçimi: her seçeneğin küçük bir ekran önizlemesi var.
+class _ThemePicker extends ConsumerWidget {
+  const _ThemePicker();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final mode = ref.watch(themePreferenceProvider);
+    final options = [
+      (ThemeMode.system, 'Cihazınki'),
+      (ThemeMode.light, 'Açık'),
+      (ThemeMode.dark, 'Koyu'),
+    ];
+    return Row(
+      children: [
+        for (final (i, (value, label)) in options.indexed) ...[
+          if (i > 0) const SizedBox(width: NayaSpace.md),
+          Expanded(
+            child: _ThemeTile(
+              mode: value,
+              label: label,
+              selected: mode == value,
+              onTap: () =>
+                  ref.read(themePreferenceProvider.notifier).choose(value),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class _ThemeTile extends StatelessWidget {
+  const _ThemeTile({
+    required this.mode,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final ThemeMode mode;
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    return Semantics(
+      button: true,
+      selected: selected,
+      inMutuallyExclusiveGroup: true,
+      excludeSemantics: true,
+      label: '$label tema',
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: const BorderRadius.all(NayaRadius.md),
+        child: AnimatedContainer(
+          duration: NayaMotion.base,
+          curve: NayaMotion.standard,
+          padding: const EdgeInsets.all(NayaSpace.sm),
+          decoration: BoxDecoration(
+            color: c.surface,
+            borderRadius: const BorderRadius.all(NayaRadius.md),
+            border: Border.all(
+              color: selected ? c.accent : c.line,
+              width: selected ? 1.5 : 1,
+            ),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              AspectRatio(
+                aspectRatio: 1.5,
+                child: ClipRRect(
+                  borderRadius: const BorderRadius.all(NayaRadius.sm),
+                  child: switch (mode) {
+                    ThemeMode.light => const _Mock(NayaColors.light),
+                    ThemeMode.dark => const _Mock(NayaColors.dark),
+                    ThemeMode.system => const Row(
+                      children: [
+                        Expanded(child: _Mock(NayaColors.light)),
+                        Expanded(child: _Mock(NayaColors.dark)),
+                      ],
+                    ),
+                  },
+                ),
+              ),
+              const SizedBox(height: NayaSpace.sm),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      label,
+                      style: context.text.small.copyWith(color: c.text),
+                    ),
+                  ),
+                  AnimatedOpacity(
+                    duration: NayaMotion.base,
+                    opacity: selected ? 1 : 0,
+                    child: Icon(Icons.check_circle, size: 16, color: c.accent),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Bir temanın küçük ekran maketi: zemin, başlık çizgisi, kart, vurgu.
+class _Mock extends StatelessWidget {
+  const _Mock(this.c);
+
+  final NayaColors c;
+
+  @override
+  Widget build(BuildContext context) {
+    return ColoredBox(
+      color: c.background,
+      child: Padding(
+        padding: const EdgeInsets.all(8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(width: 28, height: 4, color: c.text),
+            const SizedBox(height: 4),
+            Container(width: 44, height: 3, color: c.textMuted),
+            const Spacer(),
+            Container(
+              height: 22,
+              decoration: BoxDecoration(
+                color: c.surface,
+                borderRadius: BorderRadius.circular(3),
+                border: Border.all(color: c.line),
+              ),
+              alignment: Alignment.centerRight,
+              padding: const EdgeInsets.only(right: 4),
+              child: Container(
+                width: 8,
+                height: 8,
+                decoration: BoxDecoration(
+                  color: c.accent,
+                  shape: BoxShape.circle,
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
