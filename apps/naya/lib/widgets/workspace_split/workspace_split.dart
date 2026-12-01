@@ -1,0 +1,256 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../../shared/ui/theme.dart';
+import '../../shared/ui/tokens.dart';
+
+/// Telefonda viewer ile sohbet arasındaki oranı yönetir. Kullanıcı ortadaki
+/// tutamacı sürükleyerek değiştirir; uygulama da akışa göre ister (soru
+/// sorulunca viewer büyür, tarama bitince küçülür).
+class SplitController extends ChangeNotifier {
+  SplitController([this._ratio = SplitController.half]);
+
+  /// Viewer'ın yüksekliğe oranı. 0 tam sohbet, 1 tam viewer.
+  static const chatOnly = 0.0;
+  static const compact = 0.36;
+  static const half = 0.5;
+  static const focus = 0.66;
+  static const viewerOnly = 1.0;
+
+  /// Sürükleme bırakılınca oturulacak noktalar.
+  static const stops = [chatOnly, compact, half, focus, viewerOnly];
+
+  double _ratio;
+  double get ratio => _ratio;
+
+  /// Kullanıcı tutamacı en son elle mi oturttu? Elle tam ekrana alınmışsa
+  /// akış (tarama) oranı zorla değiştirmez.
+  var userPinned = false;
+
+  /// Oranı yumuşakça [ratio]'ya götürür.
+  void animateTo(double ratio) {
+    _ratio = ratio.clamp(0.0, 1.0);
+    notifyListeners();
+  }
+
+  /// Akışın istediği oran: kullanıcı tam ekranlardan birindeyse dokunmaz.
+  void suggest(double ratio) {
+    if (userPinned && (_ratio == chatOnly || _ratio == viewerOnly)) return;
+    animateTo(ratio);
+  }
+}
+
+/// Üstte viewer, altta sohbet; aralarında sürüklenebilir tutamaç.
+class WorkspaceSplit extends StatefulWidget {
+  const WorkspaceSplit({
+    super.key,
+    required this.controller,
+    required this.top,
+    required this.bottom,
+  });
+
+  final SplitController controller;
+  final Widget top;
+  final Widget bottom;
+
+  @override
+  State<WorkspaceSplit> createState() => _WorkspaceSplitState();
+}
+
+class _WorkspaceSplitState extends State<WorkspaceSplit>
+    with SingleTickerProviderStateMixin {
+  late final _value = AnimationController.unbounded(
+    vsync: this,
+    value: widget.controller.ratio,
+  );
+
+  /// Sürüklenirken akıştan gelen istekler yok sayılır.
+  var _dragging = false;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.controller.addListener(_onRequest);
+  }
+
+  @override
+  void didUpdateWidget(WorkspaceSplit old) {
+    super.didUpdateWidget(old);
+    if (old.controller != widget.controller) {
+      old.controller.removeListener(_onRequest);
+      widget.controller.addListener(_onRequest);
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.controller.removeListener(_onRequest);
+    _value.dispose();
+    super.dispose();
+  }
+
+  void _onRequest() {
+    if (_dragging) return;
+    _glideTo(widget.controller.ratio);
+  }
+
+  void _glideTo(double target) {
+    final reduce = MediaQuery.of(context).disableAnimations;
+    if (reduce) {
+      _value.value = target;
+      return;
+    }
+    _value.animateTo(
+      target,
+      duration: NayaMotion.slow,
+      curve: NayaMotion.standard,
+    );
+  }
+
+  void _onDragUpdate(DragUpdateDetails d, double height) {
+    _dragging = true;
+    _value.value = (_value.value + d.delta.dy / height).clamp(0.0, 1.0);
+  }
+
+  void _onDragEnd(DragEndDetails d, double height) {
+    _dragging = false;
+    // Hızlı bir fiske bir sonraki noktaya geçirir.
+    final velocity = d.primaryVelocity ?? 0;
+    final here = _value.value;
+    double target;
+    if (velocity.abs() > 700) {
+      final forward = velocity > 0;
+      target = forward
+          ? SplitController.stops.firstWhere(
+              (s) => s > here + 0.02,
+              orElse: () => SplitController.viewerOnly,
+            )
+          : SplitController.stops.lastWhere(
+              (s) => s < here - 0.02,
+              orElse: () => SplitController.chatOnly,
+            );
+    } else {
+      target = SplitController.stops.reduce(
+        (a, b) => (a - here).abs() <= (b - here).abs() ? a : b,
+      );
+    }
+    HapticFeedback.selectionClick();
+    widget.controller
+      ..userPinned = true
+      ..animateTo(target);
+  }
+
+  /// Çift dokunuş: viewer ile sohbet arasında hızlı geçiş.
+  void _toggle() {
+    final here = _value.value;
+    widget.controller
+      ..userPinned = true
+      ..animateTo(
+        here >= SplitController.half
+            ? SplitController.compact
+            : SplitController.focus,
+      );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, box) {
+        const handle = 28.0;
+        final usable = box.maxHeight - handle;
+        return AnimatedBuilder(
+          animation: _value,
+          builder: (context, _) {
+            final ratio = _value.value.clamp(0.0, 1.0);
+            final topHeight = usable * ratio;
+            return Column(
+              children: [
+                SizedBox(
+                  height: topHeight,
+                  // Yükseklik sıfıra inse de viewer kurulu kalır (model
+                  // yeniden yüklenmez).
+                  child: ClipRect(
+                    child: OverflowBox(
+                      alignment: Alignment.topCenter,
+                      minHeight: 0,
+                      maxHeight: topHeight < 1 ? 1 : topHeight,
+                      child: widget.top,
+                    ),
+                  ),
+                ),
+                GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onVerticalDragUpdate: (d) => _onDragUpdate(d, usable),
+                  onVerticalDragEnd: (d) => _onDragEnd(d, usable),
+                  onDoubleTap: _toggle,
+                  child: _Handle(height: handle, ratio: ratio),
+                ),
+                Expanded(
+                  child: ClipRect(
+                    child: IgnorePointer(
+                      ignoring: ratio > 0.97,
+                      child: widget.bottom,
+                    ),
+                  ),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
+}
+
+/// Ortadaki tutamaç: ince bir çubuk; uçlardayken neyin gizli olduğunu
+/// söyleyen küçük bir etiket.
+class _Handle extends StatelessWidget {
+  const _Handle({required this.height, required this.ratio});
+
+  final double height;
+  final double ratio;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final hint = ratio < 0.03
+        ? '3B modeli aç'
+        : ratio > 0.97
+        ? 'Sohbeti aç'
+        : null;
+    return Semantics(
+      label: 'Model ile sohbet arasındaki bölme; sürükleyin',
+      child: Container(
+        height: height,
+        decoration: BoxDecoration(
+          color: c.surface,
+          border: Border(
+            top: BorderSide(color: c.line),
+            bottom: BorderSide(color: c.line),
+          ),
+        ),
+        alignment: Alignment.center,
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Container(
+              width: 36,
+              height: 4,
+              decoration: BoxDecoration(
+                color: c.lineStrong,
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+            if (hint != null) ...[
+              const SizedBox(width: NayaSpace.sm),
+              Text(
+                hint,
+                style: context.text.small.copyWith(color: c.textSecondary),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}

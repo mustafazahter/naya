@@ -21,6 +21,7 @@ import '../../widgets/viewer_panel/model_frame.dart';
 import '../../widgets/viewer_panel/model_frame_controller.dart';
 import '../../widgets/viewer_panel/model_viewer_panel.dart';
 import '../../widgets/viewer_panel/viewer_panel.dart';
+import '../../widgets/workspace_split/workspace_split.dart';
 
 /// Çalışma alanında açılışta yapılacak iş; adresten gelir
 /// (`?teshis=12`, `?sohbet=3`, `?sor=drive.chain`).
@@ -131,6 +132,9 @@ class _WorkspacePageState extends ConsumerState<WorkspacePage> {
   /// Kart viewer'ın üstüne binmez, viewer düğmeleri hep görünür kalır.
   _DockedPart? _docked;
 
+  /// Telefonda viewer ile sohbetin oranı.
+  final _split = SplitController();
+
   Product get product => widget.product;
 
   @override
@@ -151,6 +155,7 @@ class _WorkspacePageState extends ConsumerState<WorkspacePage> {
   void dispose() {
     unawaited(_answer?.cancel());
     _viewer.dispose();
+    _split.dispose();
     super.dispose();
   }
 
@@ -485,6 +490,8 @@ class _WorkspacePageState extends ConsumerState<WorkspacePage> {
       _addUserTurn(text);
       _diagnosing = true;
     });
+    // Telefonda tarama sürerken model büyür; bitince sohbet öne geçer.
+    _split.suggest(SplitController.focus);
     unawaited(_sweepWhile(run, () => _diagnosing));
     try {
       final diagnosis = await requestDiagnosis(
@@ -501,10 +508,14 @@ class _WorkspacePageState extends ConsumerState<WorkspacePage> {
         _showDiagnosis(diagnosis);
       });
       await _play(diagnosis, content, run);
+      if (!mounted || run != _run) return;
+      await Future<void>.delayed(const Duration(milliseconds: 900));
+      if (mounted && run == _run) _split.suggest(SplitController.compact);
     } on Object catch (e) {
       // Ağ hatası da, sunucudan gelen beklenmedik cevap da sohbette bir
       // mesaj olarak görünsün; yoksa "taranıyor" sonsuza dek kalır.
       if (!mounted || run != _run) return;
+      _split.suggest(SplitController.half);
       setState(() {
         _diagnosing = false;
         _lastFailed = true;
@@ -697,12 +708,7 @@ class _WorkspacePageState extends ConsumerState<WorkspacePage> {
               if (mounted) _closeDocked();
             });
           }
-          return Column(
-            children: [
-              SizedBox(height: box.maxHeight * 0.5, child: viewer),
-              Expanded(child: chat),
-            ],
-          );
+          return WorkspaceSplit(controller: _split, top: viewer, bottom: chat);
         },
       ),
     );
