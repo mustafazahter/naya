@@ -98,7 +98,7 @@ blender -b --python ../../../scripts/shrink_model.py -- ../model/product.glb ../
 4. `optimize.py`: 40 binden fazla yüzü olan parçaları sadeleştirir, Draco ile sıkıştırır.
 5. `regroup.py`: orta göbek çevresinde yanlış gruba düşen adacıkları düzeltir (sağ pedal, sağ pedal kolu, aynakol cıvataları) ve ön vites değiştiriciyi kendi düğümüne ayırır.
 6. `fix_nodes.py`: model incelemesinde bulunan yanlış atamaları düzeltir. Her düğüm tek başına turuncu çizilerek bakıldı; çabuk sökme mandalları fren düğümlerinde, vites askısı kasette, ön vites değiştiricinin gövdesi kadroda, bir aynakol cıvatası ön vites değiştiricide, sele borusu kelepçesinin cıvatası kadrodaydı. Betik bunları doğru düğüme taşır; kabloları, iç lastikleri, fren disklerini ve orta göbeği kendi düğümlerine ayırır; kaynak modelde iki kez bulunan ve titreşen yüzleri ve alanı olmayan kılcal yüzleri siler.
-7. `templates/scripts/shrink_model.py`: ilk açılış için küçültür (7,5 MB → 2,9 MB). 15 binden çok üçgeni olan parçaları sadeleştirir (693 bin → 397 bin üçgen), dokuları JPEG'e çevirip yeniden kodlar (4 MB → 0,9 MB), Draco nicemlemesini düşürür. Dişli lastikler sadeleşince delik açıldığı için dokunulmaz (`--keep tire`). Düğüm adları ve konumları denetlenir.
+7. `templates/scripts/shrink_model.py`: ilk açılış için küçültür (7,5 MB → 3,1 MB). 15 binden çok üçgeni olan parçaları sadeleştirir (693 bin → 397 bin üçgen), dokuları JPEG'e çevirip yeniden kodlar (4 MB → 1 MB), Draco nicemlemesini düşürür. Dişli lastikler sadeleşince delik açıldığı için dokunulmaz (`--keep tire`). Düğüm adları ve konumları denetlenir.
 
 ## Parçalar
 

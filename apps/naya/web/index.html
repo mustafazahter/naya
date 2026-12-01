@@ -6,7 +6,7 @@
 
   <meta charset="UTF-8">
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1>
   <meta name="description" content="NAYA: S1000D belgelerinden 3B teşhis ve bakım asistanı.">
   <meta name="theme-color" content="#0A0C0F" media="(prefers-color-scheme: dark)">
   <meta name="theme-color" content="#F3F5F7" media="(prefers-color-scheme: light)">
@@ -84,7 +84,8 @@
     .kadran .yay { stroke: var(--accent); stroke-dasharray: 60 600; stroke-linecap: round;
                    stroke-dashoffset: 60; animation: yay 2.4s 1.2s var(--ease) forwards; }
     .isaret { width: clamp(88px, 15vmin, 132px); height: auto; overflow: visible; }
-    .isaret .p { opacity: 0; animation: otur 1.25s var(--ease) forwards; transform-box: view-box; }
+    .isaret .p { opacity: 0; animation: otur 1.25s var(--ease) forwards;
+                 transform-box: fill-box; transform-origin: center; }
     .isaret .ul { --dx: -26px; --dy: -30px; --r: -14deg; animation-delay: .32s; }
     .isaret .ur { --dx: 26px;  --dy: -30px; --r: 14deg;  animation-delay: .40s; }
     .isaret .bl { --dx: -34px; --dy: 22px;  --r: -6deg;  animation-delay: .18s; }
@@ -218,6 +219,9 @@
       var cizgi = document.getElementById('acilis-cizgi');
       var asama = document.getElementById('acilis-asama');
       var asamalar = [[0, 'Arayüz hazırlanıyor'], [2.5, 'Çizim motoru yükleniyor'], [6, 'Kütüphane açılıyor'], [14, 'Bağlantı yavaş, az kaldı']];
+      // Bu sürede açılmazsa (betik inmedi, hata) sonsuza dek beklemesin.
+      var zamanAsimi = 60;
+      var yazilan = -1;
       var basla = performance.now(), gosterilen = 0, hedef = 0, hazir = false, bitti = false, simdiki = 0;
 
       function kare(now) {
@@ -226,9 +230,17 @@
         gosterilen += (hedef - gosterilen) * (hazir ? 0.18 : 0.06);
         if (hazir && 1 - gosterilen < 0.004) gosterilen = 1;
         var yuzde = Math.round(gosterilen * 100);
-        sayi.textContent = ('00' + yuzde).slice(-3);
+        if (yuzde !== yazilan) {
+          yazilan = yuzde;
+          sayi.textContent = ('00' + yuzde).slice(-3);
+          root.setAttribute('aria-valuenow', yuzde);
+        }
         cizgi.style.transform = 'scaleX(' + gosterilen + ')';
-        root.setAttribute('aria-valuenow', yuzde);
+        if (!hazir && t > zamanAsimi) {
+          degistir('Açılamadı · sayfayı yenile');
+          root.setAttribute('aria-valuetext', 'Açılamadı, sayfayı yenileyin');
+          return;
+        }
         for (var i = asamalar.length - 1; i >= 0; i--) {
           if (t >= asamalar[i][0]) {
             if (i !== simdiki && !hazir) { simdiki = i; degistir(asamalar[i][1]); }
@@ -239,6 +251,7 @@
         requestAnimationFrame(kare);
       }
       function degistir(metin) {
+        root.setAttribute('aria-valuetext', metin);
         asama.style.opacity = 0;
         setTimeout(function () { asama.textContent = metin; asama.style.opacity = 1; }, 350);
       }
@@ -254,12 +267,13 @@
 
       window.addEventListener('flutter-first-frame', hazirOl);
       // Olay gelmezse (eski motor) Flutter görünümü eklendikten 4 sn sonra.
+      // Flutter görünümü doğrudan body'ye ekleniyor; alt ağaç izlenmez.
       new MutationObserver(function (_, gozcu) {
-        if (document.querySelector('flutter-view, flt-glass-pane')) {
+        if (document.querySelector('body > flutter-view, body > flt-glass-pane')) {
           gozcu.disconnect();
           setTimeout(hazirOl, 4000);
         }
-      }).observe(document.body, { childList: true, subtree: true });
+      }).observe(document.body, { childList: true });
       requestAnimationFrame(kare);
     })();
   </script>

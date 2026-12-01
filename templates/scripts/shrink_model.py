@@ -12,17 +12,22 @@ Yavaş bağlantıda model ilk açılışın en ağır parçası. Üç şey yapı
   sözlerden biri geçen parçalara dokunulmaz: bisikletin dişli lastikleri
   sadeleşince delik açılıyor, F-16'nın motor kabuğunda içteki kanatlar
   dışarı taşıyor.
-- Dokular en çok `--texture` piksele indirilir. Saydamlığı kullanılmayan
-  PNG'ler JPEG olur.
+- Dokular en çok `--texture` piksele indirilir ve JPEG olarak yeniden
+  kodlanır; saydamlığı kullanılan dokuyu dışa aktarıcı kendisi PNG yapar.
 - Draco nicemlemesi düşürülür: konum 12, normal 8, doku koordinatı 10 bit
   (varsayılan 14/10/12). 15 m'lik uçakta konum adımı ~4 mm.
 
-Sonunda düğüm adlarının ve dünya kutularının değişmediği denetlenir; biri
-değiştiyse dosya yazılmaz.
+Sahnede düğüm adları, ebeveynler ve dünya kutuları denetlenir; yazılan
+GLB'nin düğüm adları ve ağacı da kaynağınkiyle karşılaştırılır. Tutmazsa
+çıktı silinir.
 """
+import json
+import os
+import struct
 import sys
 
 import bpy
+import numpy
 from mathutils import Vector
 
 argv = sys.argv[sys.argv.index('--') + 1:]
@@ -60,7 +65,11 @@ for o in scene.objects:
     tris = sum(len(p.vertices) - 2 for p in o.data.polygons)
     tris_before += tris
     keep = [k for k in opts['--keep'].split(',') if k]
-    if tris > opts['--max-tris'] and not any(k in o.name for k in keep):
+    # Paylaşılan ya da şekil anahtarlı mesh'te değiştirici uygulanamıyor.
+    shared = o.data.users > 1 or o.data.shape_keys is not None
+    if shared and tris > opts['--max-tris']:
+        print('ATLANDI', o.name, 'paylaşılan ya da şekil anahtarlı')
+    if tris > opts['--max-tris'] and not shared and not any(k in o.name for k in keep):
         mod = o.modifiers.new('sadelestir', 'DECIMATE')
         mod.ratio = max(opts['--min-ratio'], opts['--max-tris'] / tris)
         mod.use_collapse_triangulate = True
@@ -68,30 +77,36 @@ for o in scene.objects:
         bpy.ops.object.modifier_apply(modifier=mod.name)
     tris_after += sum(len(p.vertices) - 2 for p in o.data.polygons)
 
-# 2. Dokular. Kaynaktaki baytlar olduğu gibi gitmesin diye her doku
-# yeniden kodlanır (JPEG kalitesi `--quality`).
-any_alpha = False
-for image in bpy.data.images:
+# 2. Dokular. Ölçek değişikliği görüntüyü "kirli" saymıyor; dışa aktarıcı
+# kaynağın baytlarını olduğu gibi yazmasın diye pikseller yeni bir
+# görüntüye kopyalanır ve malzemeler ona bağlanır.
+for image in list(bpy.data.images):
     if image.size[0] == 0:
         continue
     w, h = image.size
     scale = min(1.0, opts['--texture'] / max(w, h))
-    alpha = False
-    if image.file_format == 'PNG':
-        px = [0.0] * (w * h * 4)
-        image.pixels.foreach_get(px)
-        alpha = min(px[3::4]) < 0.999
-        any_alpha = any_alpha or alpha
     image.scale(max(1, round(w * scale)), max(1, round(h * scale)))
-    image.file_format = 'PNG' if alpha else 'JPEG'
-    print('DOKU', image.name, (w, h), '->', tuple(image.size), image.file_format)
+    w, h = image.size
+    px = numpy.empty(w * h * 4, numpy.float32)
+    image.pixels.foreach_get(px)
+    fresh = bpy.data.images.new(image.name + '_k', w, h, alpha=True)
+    fresh.colorspace_settings.name = image.colorspace_settings.name
+    fresh.pixels.foreach_set(px)
+    fresh.file_format = 'JPEG'
+    fresh.pack()
+    image.user_remap(fresh)
+    name = image.name
+    bpy.data.images.remove(image)
+    fresh.name = name
+    print('DOKU', name, (w, h))
 
 # 3. Denetim: aynı düğümler, aynı ebeveynler, kutular ~aynı yerde.
 after = snapshot()
 problems = []
 if set(before) != set(after):
     problems.append(f'düğüm farkı: {set(before) ^ set(after)}')
-size = max((b[2][1] - b[2][0]).length for b in before.values() if b[2]) or 1
+size = max((b[2][1] - b[2][0]).length for b in before.values() if b[2]) if any(
+    b[2] for b in before.values()) else 1
 for name, (kind, parent, box) in before.items():
     if name not in after:
         continue
@@ -109,13 +124,33 @@ if problems:
 bpy.ops.export_scene.gltf(
     filepath=out,
     export_format='GLB',
-    # Saydam doku yoksa hepsi JPEG ve yeniden kodlanır; varsa olduğu gibi.
-    export_image_format='AUTO' if any_alpha else 'JPEG',
-    export_jpeg_quality=opts['--quality'],
+    export_image_format='JPEG',
+    export_image_quality=opts['--quality'],
     export_draco_mesh_compression_enable=True,
     export_draco_mesh_compression_level=7,
     export_draco_position_quantization=12,
     export_draco_normal_quantization=8,
     export_draco_texcoord_quantization=10,
 )
+
+
+def gltf_tree(path):
+    """GLB'deki düğüm adları ve her düğümün ebeveyninin adı."""
+    data = open(path, 'rb').read()
+    length = struct.unpack('<I', data[12:16])[0]
+    doc = json.loads(data[20:20 + length])
+    nodes = doc.get('nodes', [])
+    parent = {}
+    for i, n in enumerate(nodes):
+        for c in n.get('children', []):
+            parent[c] = nodes[i].get('name')
+    return sorted((n.get('name'), parent.get(i)) for i, n in enumerate(nodes))
+
+
+# 4. Yazılan dosya kaynakla aynı ağaçta mı (adlar kesilmiş, .001 eklenmiş,
+# düğüm düşmüş olabilir).
+if gltf_tree(src) != gltf_tree(out):
+    os.remove(out)
+    print('SORUN düğüm ağacı kaynakla tutmuyor; çıktı silindi')
+    sys.exit(1)
 print('ÜÇGEN', tris_before, '->', tris_after)

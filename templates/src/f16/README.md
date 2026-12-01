@@ -100,7 +100,7 @@ blender -b --python templates/scripts/render_thumbnail.py -- templates/src/f16/m
 6. Malzemeleri düğüme göre yeniden renklendirir: üst yüzeyler koyu gri, alt yüzeyler açık gri (yüzün üstünde ve altında ne olduğuna dikey ışınla bakılır; kaynakta bazı normaller ters), kanopinin önünde koyu yansıma önleyici şerit, koyu radom, iniş takımı yuvaları ve egzoz tüneli koyu. Kokpitte kaynağın kendi panel ve koltuk dokuları kullanılır; ekranlar kapalı ekran renginde. Lambalar sol kırmızı, sağ yeşil, kuyruk ve iniş lambaları beyaz.
 7. Uçağı 15 m boya ölçekler ve burnunu -Y'ye çevirir.
 
-Ardından `templates/scripts/shrink_model.py` ilk açılış için küçültür (4,6 MB → 2,45 MB): motorun iç parçaları kaynakta çok sık örülmüş (424 bin üçgenin ~340 bini), 8 binden çok üçgeni olan parçalar sadeleşir (→ 197 bin), dokular yeniden kodlanır, Draco nicemlemesi düşer (konum adımı ~4 mm). Motor kabuğu sadeleşince içteki kanatlar dışarı taşıyor; dokunulmaz (`--keep casing`).
+Ardından `templates/scripts/shrink_model.py` ilk açılış için küçültür (4,6 MB → 2,4 MB): motorun iç parçaları kaynakta çok sık örülmüş (424 bin üçgenin ~340 bini), 8 binden çok üçgeni olan parçalar sadeleşir (→ 197 bin), dokular yeniden kodlanır, Draco nicemlemesi düşer (konum adımı ~4 mm). Motor kabuğu sadeleşince içteki kanatlar dışarı taşıyor; dokunulmaz (`--keep casing`).
 
 Renkler glTF'de doğrusal değer olarak yazılır ve viewer'da açık görünür; bu yüzden koyu tutuldu.
 
