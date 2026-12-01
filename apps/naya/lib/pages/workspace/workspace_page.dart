@@ -742,7 +742,12 @@ class _SideSwapState extends State<_SideSwap> {
   @override
   void didUpdateWidget(_SideSwap old) {
     super.didUpdateWidget(old);
-    if (!widget.showCard) _chatHidden = false;
+    if (!widget.showCard) {
+      _chatHidden = false;
+    } else if (MediaQuery.of(context).disableAnimations) {
+      // Süre sıfırken onEnd çizim sırasında gelir; doğrudan gizle.
+      _chatHidden = true;
+    }
   }
 
   @override
@@ -767,12 +772,13 @@ class _SideSwapState extends State<_SideSwap> {
                 opacity: showCard ? 0 : 1,
                 duration: duration,
                 curve: NayaMotion.standard,
-                onEnd: () {
+                onEnd: () => WidgetsBinding.instance.addPostFrameCallback((_) {
                   if (mounted && widget.showCard) {
                     setState(() => _chatHidden = true);
                   }
-                },
-                child: widget.chat,
+                }),
+                // Sönerken de klavye odağı sohbette kalmasın.
+                child: ExcludeFocus(excluding: showCard, child: widget.chat),
               ),
             ),
           ),

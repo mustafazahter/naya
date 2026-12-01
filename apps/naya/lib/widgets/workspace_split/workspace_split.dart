@@ -108,8 +108,36 @@ class _WorkspaceSplitState extends State<WorkspaceSplit>
   }
 
   void _onDragUpdate(DragUpdateDetails d, double height) {
-    _dragging = true;
     _value.value = (_value.value + d.delta.dy / height).clamp(0.0, 1.0);
+  }
+
+  /// Sistem sürüklemeyi iptal ederse en yakın noktaya oturur; yoksa akış
+  /// istekleri sonsuza dek yok sayılırdı.
+  void _onDragCancel() {
+    _dragging = false;
+    final here = _value.value;
+    widget.controller.animateTo(_nearest(here));
+  }
+
+  static double _nearest(double here) => SplitController.stops.reduce(
+    (a, b) => (a - here).abs() <= (b - here).abs() ? a : b,
+  );
+
+  /// Ekran okuyucu ve klavye için: bir sonraki ya da önceki nokta.
+  void _step(int direction) {
+    final here = _value.value;
+    final next = direction > 0
+        ? SplitController.stops.firstWhere(
+            (s) => s > here + 0.02,
+            orElse: () => SplitController.viewerOnly,
+          )
+        : SplitController.stops.lastWhere(
+            (s) => s < here - 0.02,
+            orElse: () => SplitController.chatOnly,
+          );
+    widget.controller
+      ..userPinned = true
+      ..animateTo(next);
   }
 
   void _onDragEnd(DragEndDetails d, double height) {
@@ -130,9 +158,7 @@ class _WorkspaceSplitState extends State<WorkspaceSplit>
               orElse: () => SplitController.chatOnly,
             );
     } else {
-      target = SplitController.stops.reduce(
-        (a, b) => (a - here).abs() <= (b - here).abs() ? a : b,
-      );
+      target = _nearest(here);
     }
     HapticFeedback.selectionClick();
     widget.controller
@@ -158,6 +184,9 @@ class _WorkspaceSplitState extends State<WorkspaceSplit>
       builder: (context, box) {
         const handle = 28.0;
         final usable = box.maxHeight - handle;
+        // Viewer en az bu yükseklikte kurulur, gerisi kırpılır: 1 px'e inince
+        // kadraj ve en-boy oranı bozuluyor, yeniden açılınca model kayıyordu.
+        final minViewer = usable * SplitController.compact;
         return AnimatedBuilder(
           animation: _value,
           builder: (context, _) {
@@ -171,25 +200,48 @@ class _WorkspaceSplitState extends State<WorkspaceSplit>
                   // yeniden yüklenmez).
                   child: ClipRect(
                     child: OverflowBox(
+                      // Üstteki geri düğmesi ve başlık görünür kalsın.
                       alignment: Alignment.topCenter,
                       minHeight: 0,
-                      maxHeight: topHeight < 1 ? 1 : topHeight,
-                      child: widget.top,
+                      maxHeight: topHeight < minViewer ? minViewer : topHeight,
+                      child: _Hidden(hidden: ratio < 0.03, child: widget.top),
                     ),
                   ),
                 ),
-                GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onVerticalDragUpdate: (d) => _onDragUpdate(d, usable),
-                  onVerticalDragEnd: (d) => _onDragEnd(d, usable),
-                  onDoubleTap: _toggle,
-                  child: _Handle(height: handle, ratio: ratio),
+                Semantics(
+                  slider: true,
+                  label: 'Model ile sohbet arasındaki bölme',
+                  value: '%${(ratio * 100).round()} model',
+                  increasedValue: 'daha büyük model',
+                  decreasedValue: 'daha büyük sohbet',
+                  onIncrease: () => _step(1),
+                  onDecrease: () => _step(-1),
+                  onTap: _toggle,
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onVerticalDragStart: (_) => _dragging = true,
+                    onVerticalDragUpdate: (d) => _onDragUpdate(d, usable),
+                    onVerticalDragEnd: (d) => _onDragEnd(d, usable),
+                    onVerticalDragCancel: _onDragCancel,
+                    onDoubleTap: _toggle,
+                    // Uçlardayken ipucuna tek dokunuş yeter.
+                    onTap: ratio < 0.03 || ratio > 0.97 ? _toggle : null,
+                    child: _Handle(height: handle, ratio: ratio),
+                  ),
                 ),
                 Expanded(
                   child: ClipRect(
-                    child: IgnorePointer(
-                      ignoring: ratio > 0.97,
-                      child: widget.bottom,
+                    child: _Hidden(
+                      hidden: ratio > 0.97,
+                      child: OverflowBox(
+                        alignment: Alignment.topCenter,
+                        minHeight: 0,
+                        // Sohbet sıfır yükseklikte kurulmasın (taşma hatası).
+                        maxHeight: box.maxHeight * 0.4 > usable * (1 - ratio)
+                            ? box.maxHeight * 0.4
+                            : usable * (1 - ratio),
+                        child: widget.bottom,
+                      ),
                     ),
                   ),
                 ),
@@ -200,6 +252,23 @@ class _WorkspaceSplitState extends State<WorkspaceSplit>
       },
     );
   }
+}
+
+/// Görünmeyen taraf dokunuş, odak ve ekran okuyucudan çekilir.
+class _Hidden extends StatelessWidget {
+  const _Hidden({required this.hidden, required this.child});
+
+  final bool hidden;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => IgnorePointer(
+    ignoring: hidden,
+    child: ExcludeFocus(
+      excluding: hidden,
+      child: ExcludeSemantics(excluding: hidden, child: child),
+    ),
+  );
 }
 
 /// Ortadaki tutamaç: ince bir çubuk; uçlardayken neyin gizli olduğunu
@@ -218,8 +287,7 @@ class _Handle extends StatelessWidget {
         : ratio > 0.97
         ? 'Sohbeti aç'
         : null;
-    return Semantics(
-      label: 'Model ile sohbet arasındaki bölme; sürükleyin',
+    return ExcludeSemantics(
       child: Container(
         height: height,
         decoration: BoxDecoration(

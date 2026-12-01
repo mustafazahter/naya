@@ -128,6 +128,8 @@ window.addEventListener("message", (e: MessageEvent<ViewerCommand>) => {
       void viewer.reset();
       break;
   }
+  // Komut yerine gelmese de (bulunamayan parça) uygulama gerçek durumu görsün.
+  if (command && command.type !== "insets" && command.type !== "load") viewer.emitState(true);
 });
 
 // Geliştirirken tarayıcı konsolundan denemek için.

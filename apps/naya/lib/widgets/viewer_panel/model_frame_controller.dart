@@ -69,6 +69,11 @@ class ModelFrameController {
   void detach() {
     _send = null;
     _endScan(false);
+    // Yeni viewer sıfırdan açılacak; düğmeler eski durumu göstermesin.
+    exploded.value = false;
+    xrayOn.value = false;
+    isolated.value = null;
+    selected.value = null;
   }
 
   void explode(double amount) {

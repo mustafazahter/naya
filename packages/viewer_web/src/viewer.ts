@@ -73,20 +73,20 @@ const SCAN_SECONDS = 3.4;
 
 /**
  * Açılış: açılıp birleşme. Model önce parçalarına ayrılmış hâlde ve CAD
- * görünümünde belirir; kısa bir duraksamadan sonra her parça kendi ayırma
- * yolunu tersinden izleyerek içten dışa yerine oturur. Oturan parça kendi
- * malzemesine geçip bir an parlar; kamera ayrık kadrajdan toplu kadraja
- * süzülür. Yollar ayırmanınkiler olduğu için parçalar birbirinin içinden
- * geçmez.
+ * görünümünde belirir; kısa bir duraksamadan sonra ayırma tersine oynar:
+ * bütün parçalar ayırmanın ortak zaman çizgisinde geri döner, yani
+ * birbirine göre sıraları ve yolları ayırmadakiyle aynı (içten geçme yok).
+ * Yerine oturan parça kendi malzemesine geçip bir an parlar; kamera ayrık
+ * kadrajdan toplu kadraja süzülür.
  */
 const INTRO_HOLD = 0.6; // ayrık hâlde bekleme (sn)
-const INTRO_FLIGHT = 1.05; // bir parçanın dönüşü (sn)
-const INTRO_STAGGER = 1.0; // ilk ve son parçanın kalkışı arası (sn)
-const INTRO_LAND = 0.72; // dönüşün bu kesrinden sonra kendi malzemesine geçer
+const INTRO_ASSEMBLE = 2.0; // birleşmenin süresi (sn)
+const INTRO_PULSE = 0.12; // oturduktan sonra parlamanın süresi (zaman çizgisi kesri)
 
 interface Intro {
   start: number;
-  delays: Map<Part, number>;
+  /** Parçanın ayırmada yola çıktığı an (0-1); birleşmede o anda oturur. */
+  lands: Map<Part, number>;
   /** Kamera toplu kadraja doğru yola çıktı mı? */
   settling: boolean;
   done: () => void;
@@ -110,8 +110,6 @@ function pose(part: Part, value: number): void {
 
 const easeInOutCubic = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 
-/** Parçanın açılınca en çok ne kadar uzaklaştığı. */
-const reach = (part: Part) => Math.max(...part.pieces.map((p) => p.stage.offset.length()));
 
 let worker: Worker | null = null;
 let requests = 0;
@@ -248,6 +246,8 @@ export class NayaViewer {
   private readonly hoverColor = new THREE.Color("#aeb6c2");
   private readonly ghost = ghostMaterial();
   private readonly scanGhost = scanGhostMaterial();
+  /** Açılıştaki kamera süzülmesinin numarası; bayat bitişi ayırt eder. */
+  private settleToken = 0;
   /** Gidip gelen taramada bandın yönü. */
   private sweepForward = true;
 
@@ -330,16 +330,17 @@ export class NayaViewer {
     const parts = await this.collectParts(model);
     const scale = this.pendingScale;
     if (token !== this.loads) {
-      disposeModel(model, this.ghost);
+      disposeModel(model, [this.ghost, this.scanGhost]);
       return null;
     }
 
     this.finishIntro();
+    // Tarama eski modelin malzemelerini kullanıyor; atılmadan önce bitsin.
+    this.finishScan();
     if (this.model) {
       this.scene.remove(this.model);
-      disposeModel(this.model, this.ghost);
+      disposeModel(this.model, [this.ghost, this.scanGhost]);
     }
-    this.finishScan();
     this.selected = null;
     this.setHovered(null);
     this.isolated = null;
@@ -355,6 +356,8 @@ export class NayaViewer {
     this.addShadowCatcher(this.model);
     this.prepareBand(this.model);
     await this.frameModel(false);
+    // Yeni modelde her şey sıfır: uygulamanın düğmeleri de bilsin.
+    this.emitState(true);
     return this.parts.map((p) => p.id);
   }
 
@@ -368,12 +371,11 @@ export class NayaViewer {
     if (!this.model || this.parts.length === 0) return Promise.resolve();
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return Promise.resolve();
 
-    // Önce merkezdekiler (kadro), en son en dıştakiler (tekerlek parçaları).
-    const order = [...this.parts].sort((a, b) => reach(a) - reach(b));
-    const delays = new Map<Part, number>();
-    order.forEach((part, i) =>
-      delays.set(part, INTRO_HOLD + (order.length === 1 ? 0 : (i / (order.length - 1)) * INTRO_STAGGER)),
-    );
+    const lands = new Map<Part, number>();
+    for (const part of this.parts) {
+      const starts = part.pieces.flatMap((p) => p.stage.moves.map((m) => m.start));
+      lands.set(part, starts.length ? Math.min(...starts) : 0);
+    }
 
     // Kamera ayrık modeli üç çeyrek açıdan ve biraz yandan görür.
     const open = this.boxAt(1);
@@ -381,7 +383,7 @@ export class NayaViewer {
     void this.controls.rotateTo(-Math.PI / 5 - 0.45, Math.PI / 2.6 - 0.12, false);
 
     return new Promise((done) => {
-      this.intro = { start: this.clock.elapsedTime, delays, settling: false, done };
+      this.intro = { start: this.clock.elapsedTime, lands, settling: false, done };
       this.stepIntro();
     });
   }
@@ -649,32 +651,33 @@ export class NayaViewer {
   private stepIntro(): void {
     const intro = this.intro!;
     const elapsed = this.clock.elapsedTime - intro.start;
-    if (!intro.settling && elapsed >= INTRO_HOLD) {
-      intro.settling = true;
-      this.controls.smoothTime = 1.1;
-      void this.settleCamera().then(() => (this.controls.smoothTime = 0.35));
-    }
-    let landed = 0;
+    if (!intro.settling && elapsed >= INTRO_HOLD) this.beginSettle(intro);
+    // Ayırmanın değeri 1'den 0'a; yumuşak başlar, yumuşak durur.
+    const t = THREE.MathUtils.clamp((elapsed - INTRO_HOLD) / INTRO_ASSEMBLE, 0, 1);
+    const value = 1 - easeInOutCubic(t);
     for (const part of this.parts) {
-      const t = THREE.MathUtils.clamp((elapsed - intro.delays.get(part)!) / INTRO_FLIGHT, 0, 1);
-      if (t >= 1) landed++;
-      const back = 1 - easeInOutCubic(t);
-      for (const piece of part.pieces) {
-        // Parçanın kendi ayırma penceresinde geriye: hiç beklemeden döner.
-        const moves = piece.stage.moves;
-        const lo = moves.length ? moves[0].start : 0;
-        const hi = moves.length ? moves[moves.length - 1].end : 0;
-        place(piece, offsetAt(piece.stage, lo + (hi - lo) * back, offset));
-      }
-      const solid = t > INTRO_LAND;
+      pose(part, value);
+      const land = intro.lands.get(part)!;
+      const solid = value <= land + 1e-4;
       for (const { mesh, normal } of part.meshes) {
         mesh.material = solid ? normal : this.ghost;
         mesh.castShadow = solid;
       }
       // Oturunca kısa bir parlama, sonra söner.
-      part.glow.strength.value = solid ? 0.5 * (1 - (t - INTRO_LAND) / (1 - INTRO_LAND)) : 0;
+      const since = (land - value) / INTRO_PULSE;
+      part.glow.strength.value = solid && since < 1 ? 0.5 * (1 - Math.max(0, since)) : 0;
     }
-    if (landed === this.parts.length) this.finishIntro();
+    if (t >= 1) this.finishIntro();
+  }
+
+  /** Kamera toplu kadraja yola çıkar; bayat bir uçuş süresini geri almasın. */
+  private beginSettle(intro: Intro): void {
+    intro.settling = true;
+    const token = ++this.settleToken;
+    this.controls.smoothTime = 1.1;
+    void this.settleCamera().then(() => {
+      if (token === this.settleToken) this.controls.smoothTime = 0.35;
+    });
   }
 
   /** Açılışın sonunda kamera toplu modelin kadrajına süzülür. */
@@ -696,6 +699,12 @@ export class NayaViewer {
     const intro = this.intro;
     if (!intro) return;
     this.intro = null;
+    // Açılış kamera yola çıkmadan kesildiyse (erken dokunuş, tarama) kamera
+    // ayrık kadrajda kalmasın; kesen komut kendi hareketini yapacaksa onu
+    // normal hızda yapsın.
+    this.settleToken++;
+    this.controls.smoothTime = 0.35;
+    if (!intro.settling) void this.settleCamera();
     for (const part of this.parts) pose(part, this.explodeValue);
     this.refreshMaterials();
     intro.done();
@@ -930,8 +939,12 @@ export class NayaViewer {
     return this.xray || (this.weights.size > 0 && this.ghostHighlights);
   }
 
-  /** Durum değiştiyse uygulamaya bildirir. */
-  private emitState(): void {
+  /**
+   * Durum değiştiyse uygulamaya bildirir. [force] aynı olsa da gönderir:
+   * uygulama iyimser bir değer yazmış olabilir, komut yerine gelmediyse
+   * (bulunamayan parça) düğme düzelsin.
+   */
+  emitState(force = false): void {
     const state: ViewerState = {
       xray: this.ghosting(),
       exploded: this.explodeTarget > 0,
@@ -939,7 +952,7 @@ export class NayaViewer {
       selected: this.selected?.id ?? null,
     };
     const key = JSON.stringify(state);
-    if (key === this.lastState) return;
+    if (key === this.lastState && !force) return;
     this.lastState = key;
     this.options.onStateChange?.(state);
   }
@@ -956,6 +969,8 @@ export class NayaViewer {
         -((e.clientY - rect.top) / rect.height) * 2 + 1,
       );
       const part = this.pick(pointer);
+      // Yalnız bir parça gösterilirken boşluğa dokunmak seçimi kaldırmasın.
+      if (!part && this.isolated) return;
       this.select(part?.id ?? null);
       if (part) void this.nudge(part.id);
       this.options.onPartTap?.(part?.id ?? null);
@@ -1049,12 +1064,12 @@ function isShown(object: THREE.Object3D): boolean {
 }
 
 /** Bir modelin geometri ve malzemelerini GPU'dan bırakır. */
-function disposeModel(model: THREE.Object3D, keep: THREE.Material): void {
+function disposeModel(model: THREE.Object3D, keep: THREE.Material[]): void {
   model.traverse((o) => {
     if (!(o instanceof THREE.Mesh)) return;
     o.geometry.dispose();
     for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
-      if (m !== keep) m.dispose();
+      if (!keep.includes(m)) m.dispose();
     }
   });
 }
