@@ -136,6 +136,8 @@ class _ThemeTile extends StatelessWidget {
     return Semantics(
       button: true,
       selected: selected,
+      inMutuallyExclusiveGroup: true,
+      excludeSemantics: true,
       label: '$label tema',
       child: InkWell(
         onTap: onTap,

@@ -34,7 +34,13 @@
     // Ayarlardan seçilen tema (uygulama localStorage'a yazıyor).
     try {
       var tema = localStorage.getItem('naya.theme');
-      if (tema === 'light' || tema === 'dark') document.documentElement.setAttribute('data-theme', tema);
+      if (tema === 'light' || tema === 'dark') {
+        document.documentElement.setAttribute('data-theme', tema);
+        // Tarayıcı çubuğunun rengi de seçilen temaya uysun.
+        document.querySelectorAll('meta[name="theme-color"]').forEach(function (m) {
+          m.setAttribute('content', tema === 'dark' ? '#0A0C0F' : '#F3F5F7');
+        });
+      }
     } catch (e) {}
   </script>
   <style>

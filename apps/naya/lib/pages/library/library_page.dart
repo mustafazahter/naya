@@ -153,7 +153,9 @@ class LibraryPage extends ConsumerWidget {
           itemCount: library.templates.length,
           gridDelegate: _gridDelegate(columns),
           itemBuilder: (context, i) => Reveal(
-            delay: Duration(milliseconds: 120 + 90 * i),
+            id: 'kart-${library.templates[i].id}',
+            // Aynı satırdakiler sırayla; aşağıdaki satırlar beklemez.
+            delay: Duration(milliseconds: 120 + 90 * (i % columns)),
             offset: 28,
             child: ProductCard(
               product: library.templates[i],
@@ -360,11 +362,19 @@ class _Hero extends StatelessWidget {
     final left = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Reveal(child: _Eyebrow('Kütüphane · S1000D 5.0')),
-        const SizedBox(height: NayaSpace.xl),
-        Reveal(delay: const Duration(milliseconds: 80), child: headline),
+        const Reveal(
+          id: 'kahraman-ust',
+          child: _Eyebrow('Kütüphane · S1000D 5.0'),
+        ),
         const SizedBox(height: NayaSpace.xl),
         Reveal(
+          id: 'kahraman-baslik',
+          delay: const Duration(milliseconds: 80),
+          child: headline,
+        ),
+        const SizedBox(height: NayaSpace.xl),
+        Reveal(
+          id: 'kahraman-metin',
           delay: const Duration(milliseconds: 160),
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 520),
@@ -378,6 +388,7 @@ class _Hero extends StatelessWidget {
         ),
         const SizedBox(height: NayaSpace.xxl),
         Reveal(
+          id: 'kahraman-arama',
           delay: const Duration(milliseconds: 240),
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 560),
@@ -395,6 +406,7 @@ class _Hero extends StatelessWidget {
         Expanded(
           flex: 4,
           child: Reveal(
+            id: 'kahraman-sayilar',
             delay: const Duration(milliseconds: 320),
             child: _Figures(library: library),
           ),
@@ -511,6 +523,7 @@ class _Steps extends StatelessWidget {
     final cells = [
       for (final (i, (n, title, text)) in _items.indexed)
         Reveal(
+          id: 'adim-$i',
           delay: Duration(milliseconds: 360 + 80 * i),
           child: Container(
             padding: const EdgeInsets.only(top: NayaSpace.lg),
@@ -531,7 +544,10 @@ class _Steps extends StatelessWidget {
         ),
     ];
     if (!wide) {
+      // Her adım tam genişlikte, sola hizalı; ortalanınca çizgiler ve
+      // başlıklar farklı yerlerden başlıyordu.
       return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           for (final cell in cells)
             Padding(

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../shared/ui/components.dart';
 import '../../shared/ui/theme.dart';
 import '../../shared/ui/tokens.dart';
+import '../../shared/utils/turkish_text.dart';
 import 'product.dart';
 import 'product_glyph.dart';
 
@@ -44,12 +45,29 @@ class _ProductCardState extends State<ProductCard> {
     final c = context.colors;
     final p = widget.product;
     final number = (widget.index + 1).toString().padLeft(2, '0');
-    final reduce = MediaQuery.of(context).disableAnimations;
+    final reduce = MediaQuery.disableAnimationsOf(context);
     final duration = reduce ? Duration.zero : NayaMotion.slow;
 
+    // Çok büyük yazıda sahne ezilmesin: kart yazıyı en çok 1,4 kat büyütür.
+    return MediaQuery.withClampedTextScaling(
+      maxScaleFactor: 1.4,
+      child: _card(context, c, p, number, duration),
+    );
+  }
+
+  Widget _card(
+    BuildContext context,
+    NayaColors c,
+    Product p,
+    String number,
+    Duration duration,
+  ) {
     return Semantics(
       button: true,
-      label: '${p.title} şablonunu aç',
+      excludeSemantics: true,
+      label:
+          '${p.title}, ${p.subtitle}. ${p.partCount} parça, ${p.faultCount} '
+          'arıza, ${p.moduleCount} veri modülü. Açmak için dokun.',
       child: FocusableActionDetector(
         mouseCursor: SystemMouseCursors.click,
         onShowFocusHighlight: (v) => setState(() => _focused = v),
@@ -216,7 +234,15 @@ class _Stat extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 6),
-          Flexible(child: TechLabel(label, color: c.textMuted)),
+          Flexible(
+            child: Text(
+              turkishUpperCase(label),
+              maxLines: 1,
+              softWrap: false,
+              overflow: TextOverflow.fade,
+              style: context.text.label.copyWith(color: c.textMuted),
+            ),
+          ),
         ],
       ),
     );
@@ -286,7 +312,8 @@ class _Stage extends StatelessWidget {
       child: Stack(
         fit: StackFit.expand,
         children: [
-          CustomPaint(painter: _DotGrid(c.line)),
+          // Hover animasyonunda nokta ızgarası yeniden çizilmesin.
+          RepaintBoundary(child: CustomPaint(painter: _DotGrid(c.line))),
           // Arkadan gelen ışık; üstüne gelince güçlenir.
           AnimatedOpacity(
             duration: duration,
@@ -336,7 +363,6 @@ class _Stage extends StatelessWidget {
                         product.thumbnail!,
                         fit: BoxFit.contain,
                         filterQuality: FilterQuality.medium,
-                        semanticLabel: product.title,
                       ),
               ),
             ),

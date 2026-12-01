@@ -27,6 +27,9 @@ class _SignInPageState extends ConsumerState<SignInPage> {
   final _email = TextEditingController();
   final _password = TextEditingController();
   var _register = false;
+
+  /// Geniş ↔ dar düzen değişince form yeniden kurulmasın (odak kalsın).
+  final _formKey = GlobalKey();
   var _busy = false;
   var _showPassword = false;
   String? _error;
@@ -79,7 +82,7 @@ class _SignInPageState extends ConsumerState<SignInPage> {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    final form = _form(context, c);
+    final form = KeyedSubtree(key: _formKey, child: _form(context, c));
     return Scaffold(
       body: LayoutBuilder(
         builder: (context, box) {
@@ -99,15 +102,51 @@ class _SignInPageState extends ConsumerState<SignInPage> {
               ],
             );
           }
-          return CustomScrollView(
-            slivers: [
-              const SliverToBoxAdapter(
-                child: SizedBox(height: 280, child: _Scene(compact: true)),
+          // Telefonda sahne arkada, form üstünde sürüklenebilir bir alt
+          // sayfa: tutamaçtan yukarı çekince form büyür, aşağı itince sahne
+          // görünür.
+          return Stack(
+            children: [
+              Positioned(
+                left: 0,
+                right: 0,
+                top: 0,
+                height: box.maxHeight * 0.5,
+                child: const _Scene(compact: true),
               ),
-              SliverToBoxAdapter(
-                child: _FormSide(
-                  onBack: () => Navigator.of(context).maybePop(),
-                  child: form,
+              DraggableScrollableSheet(
+                initialChildSize: 0.68,
+                minChildSize: 0.5,
+                maxChildSize: 0.96,
+                snap: true,
+                snapSizes: const [0.68],
+                builder: (context, controller) => DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: c.background,
+                    borderRadius: const BorderRadius.vertical(
+                      top: Radius.circular(28),
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.18),
+                        blurRadius: 24,
+                        offset: const Offset(0, -6),
+                      ),
+                    ],
+                  ),
+                  child: ListView(
+                    controller: controller,
+                    padding: EdgeInsets.zero,
+                    keyboardDismissBehavior:
+                        ScrollViewKeyboardDismissBehavior.onDrag,
+                    children: [
+                      const _Grabber(),
+                      _FormSide(
+                        onBack: () => Navigator.of(context).maybePop(),
+                        child: form,
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ],
@@ -349,6 +388,31 @@ class _FormSide extends StatelessWidget {
   }
 }
 
+/// Alt sayfanın üstündeki küçük tutamaç çizgisi.
+class _Grabber extends StatelessWidget {
+  const _Grabber();
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      label: 'Formu büyütmek için yukarı sürükle',
+      child: Padding(
+        padding: const EdgeInsets.only(top: NayaSpace.md),
+        child: Center(
+          child: Container(
+            width: 40,
+            height: 5,
+            decoration: BoxDecoration(
+              color: context.colors.lineStrong,
+              borderRadius: const BorderRadius.all(NayaRadius.pill),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// Giriş ile kayıt arasında kayan göstergeli sekme.
 class _ModeSwitch extends StatelessWidget {
   const _ModeSwitch({required this.register, required this.onChanged});
@@ -363,6 +427,8 @@ class _ModeSwitch extends StatelessWidget {
       child: Semantics(
         button: true,
         selected: register == value,
+        inMutuallyExclusiveGroup: true,
+        enabled: onChanged != null,
         child: InkWell(
           borderRadius: const BorderRadius.all(NayaRadius.pill),
           onTap: onChanged == null ? null : () => onChanged!(value),
@@ -433,7 +499,7 @@ class _SceneState extends State<_Scene> with SingleTickerProviderStateMixin {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (MediaQuery.of(context).disableAnimations) {
+    if (MediaQuery.disableAnimationsOf(context)) {
       _time.value = 0.3;
     } else if (!_time.isAnimating) {
       _time.repeat();
@@ -455,50 +521,62 @@ class _SceneState extends State<_Scene> with SingleTickerProviderStateMixin {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    return ClipRect(
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: RadialGradient(
-            center: const Alignment(0, -0.1),
-            radius: 1.1,
-            colors: [c.viewportTop, c.viewportBottom],
+    // Kendi katmanında: dönen sahne formu her karede yeniden çizdirmesin.
+    return RepaintBoundary(
+      child: ClipRect(
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: RadialGradient(
+              center: const Alignment(0, -0.1),
+              radius: 1.1,
+              colors: [c.viewportTop, c.viewportBottom],
+            ),
           ),
-        ),
-        child: AnimatedBuilder(
-          animation: _time,
-          builder: (context, _) {
-            final t = _time.value;
-            return Stack(
-              fit: StackFit.expand,
-              children: [
-                CustomPaint(
-                  painter: _ScenePainter(
-                    t: t,
-                    line: c.line,
-                    muted: c.textMuted,
-                    accent: c.accent,
-                  ),
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              // Izgara sabit; bir kez çizilir.
+              RepaintBoundary(
+                child: CustomPaint(painter: _GridPainter(c.line)),
+              ),
+              // Kadranlar ve tarama çizgisi yalnız boyanır, ağaç kurulmaz.
+              CustomPaint(
+                painter: _ScenePainter(
+                  time: _time,
+                  muted: c.textMuted,
+                  accent: c.accent,
                 ),
-                Center(
-                  child: NayaEmblem(
-                    size: widget.compact ? 96 : 168,
-                    gap: 0.5 + 0.5 * math.sin(t * math.pi * 4),
-                  ),
+              ),
+              AnimatedBuilder(
+                animation: _time,
+                builder: (context, _) {
+                  final t = _time.value;
+                  return Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      Center(
+                        child: NayaEmblem(
+                          size: widget.compact ? 96 : 168,
+                          gap: 0.5 + 0.5 * math.sin(t * math.pi * 4),
+                        ),
+                      ),
+                      if (!widget.compact)
+                        for (final (i, (label, value)) in _tags.indexed)
+                          _Tag(t: t, index: i, label: label, value: value),
+                    ],
+                  );
+                },
+              ),
+              Positioned(
+                left: NayaSpace.xl,
+                bottom: NayaSpace.xl,
+                child: TechLabel(
+                  'S1000D · 3B teşhis · bakım',
+                  color: c.textMuted,
                 ),
-                if (!widget.compact)
-                  for (final (i, (label, value)) in _tags.indexed)
-                    _Tag(t: t, index: i, label: label, value: value),
-                Positioned(
-                  left: NayaSpace.xl,
-                  bottom: NayaSpace.xl,
-                  child: TechLabel(
-                    'S1000D · 3B teşhis · bakım',
-                    color: c.textMuted,
-                  ),
-                ),
-              ],
-            );
-          },
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -569,24 +647,15 @@ class _Tag extends StatelessWidget {
   }
 }
 
-class _ScenePainter extends CustomPainter {
-  _ScenePainter({
-    required this.t,
-    required this.line,
-    required this.muted,
-    required this.accent,
-  });
+/// Sahnenin sabit ızgarası.
+class _GridPainter extends CustomPainter {
+  _GridPainter(this.line);
 
-  final double t;
   final Color line;
-  final Color muted;
-  final Color accent;
 
   @override
   void paint(Canvas canvas, Size size) {
     final center = size.center(Offset.zero);
-    final base = math.min(size.width, size.height);
-    // İnce ızgara.
     final grid = Paint()..color = line.withValues(alpha: line.a * 0.6);
     const step = 48.0;
     for (var x = center.dx % step; x < size.width; x += step) {
@@ -595,6 +664,27 @@ class _ScenePainter extends CustomPainter {
     for (var y = center.dy % step; y < size.height; y += step) {
       canvas.drawLine(Offset(0, y), Offset(size.width, y), grid);
     }
+  }
+
+  @override
+  bool shouldRepaint(_GridPainter old) => old.line != line;
+}
+
+/// Dönen kadranlar ve tarama çizgisi; zamana bağlı, her karede yalnız
+/// boyanır.
+class _ScenePainter extends CustomPainter {
+  _ScenePainter({required this.time, required this.muted, required this.accent})
+    : super(repaint: time);
+
+  final Animation<double> time;
+  final Color muted;
+  final Color accent;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final t = time.value;
+    final center = size.center(Offset.zero);
+    final base = math.min(size.width, size.height);
     // Ters yönlere dönen iki kadran.
     for (final (radius, turns, ticks) in [
       (base * 0.30, t, 96),
@@ -652,5 +742,5 @@ class _ScenePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_ScenePainter old) =>
-      old.t != t || old.line != line || old.accent != accent;
+      old.time != time || old.muted != muted || old.accent != accent;
 }

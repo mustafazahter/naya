@@ -21,12 +21,14 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   // Android'de saklı oturum ilk istekten önce yüklensin; yoksa kütüphane
   // misafir gibi istenir ve kullanıcının dosyaları görünmez.
+  // Seçilen tema da ilk kareden önce: açılışta yanlış tema yanıp sönmesin.
+  // İkisi paralel okunur; Keystore soğuk açılışta yavaş.
   final container = ProviderContainer();
-  container.read(apiClientProvider).token = await container
-      .read(tokenStoreProvider)
-      .read();
-  // Seçilen tema ilk kareden önce: açılışta yanlış tema yanıp sönmesin.
-  await container.read(themePreferenceProvider.notifier).load();
+  final (token, _) = await (
+    container.read(tokenStoreProvider).read(),
+    container.read(themePreferenceProvider.notifier).load(),
+  ).wait;
+  container.read(apiClientProvider).token = token;
   runApp(
     UncontrolledProviderScope(container: container, child: const NayaApp()),
   );
