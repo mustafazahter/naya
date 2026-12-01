@@ -246,6 +246,8 @@ export class NayaViewer {
   private readonly hoverColor = new THREE.Color("#aeb6c2");
   private readonly ghost = ghostMaterial();
   private readonly scanGhost = scanGhostMaterial();
+  /** Ayrılmış hâl dahil sahnenin en büyük boyu; derinlik aralığı için. */
+  private sceneSpan = 10;
   /** Açılıştaki kamera süzülmesinin numarası; bayat bitişi ayırt eder. */
   private settleToken = 0;
   /** Gidip gelen taramada bandın yönü. */
@@ -630,6 +632,7 @@ export class NayaViewer {
   private frame(): void {
     const delta = this.clock.getDelta();
     this.controls.update(delta);
+    this.fitDepthRange();
 
     // Parçalara ayırma yumuşakça hedefe yaklaşır; açılış sürerken parçaları
     // o yönetir.
@@ -646,6 +649,22 @@ export class NayaViewer {
     }
     if (this.scanning) this.stepScan(delta);
     this.renderer.render(this.scene, this.camera);
+  }
+
+  /**
+   * Yakın ve uzak düzlemi kamera mesafesine göre ayarlar. Sabit 0,01-200
+   * aralığında uzaktan bakınca derinlik hassasiyeti çöküyor, iç içe
+   * yüzeyler (kapı sacı ile iç döşeme) titreşip siyah benekler
+   * oluşturuyordu (z-fighting).
+   */
+  private fitDepthRange(): void {
+    const distance = this.controls.distance;
+    const near = Math.max(0.005, distance / 250);
+    const far = distance + this.sceneSpan * 4;
+    if (Math.abs(near - this.camera.near) / near < 0.02 && Math.abs(far - this.camera.far) / far < 0.02) return;
+    this.camera.near = near;
+    this.camera.far = far;
+    this.camera.updateProjectionMatrix();
   }
 
   private stepIntro(): void {
@@ -886,6 +905,7 @@ export class NayaViewer {
     // gölgesi kesiliyor.
     const open = this.parts.length ? this.boxAt(1).getSize(new THREE.Vector3()) : size;
     const span = Math.max(size.x, size.y, size.z, open.x, open.z);
+    this.sceneSpan = span;
     const cam = this.sun.shadow.camera;
     cam.left = cam.bottom = -span;
     cam.right = cam.top = span;
