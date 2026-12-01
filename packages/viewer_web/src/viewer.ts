@@ -882,13 +882,21 @@ export class NayaViewer {
     this.scene.add(ground);
     this.ground = ground;
 
-    const span = Math.max(size.x, size.y, size.z);
+    // Gölge alanı ayrılmış hâli de kapsasın; yoksa uzaktaki parçaların
+    // gölgesi kesiliyor.
+    const open = this.parts.length ? this.boxAt(1).getSize(new THREE.Vector3()) : size;
+    const span = Math.max(size.x, size.y, size.z, open.x, open.z);
     const cam = this.sun.shadow.camera;
     cam.left = cam.bottom = -span;
     cam.right = cam.top = span;
     cam.far = span * 10;
     this.sun.position.set(span, span * 2, span * 1.2);
     cam.updateProjectionMatrix();
+    // Yüzeyin kendi üstüne gölge düşürmesi (kapılarda kayan siyah benekler):
+    // gölge haritasının bir pikselinin dünyadaki boyuna göre kaydırılır.
+    const texel = (2 * span) / this.sun.shadow.mapSize.x;
+    this.sun.shadow.bias = -0.0004;
+    this.sun.shadow.normalBias = texel * 1.5;
   }
 
   private async frameModel(animate: boolean): Promise<void> {
