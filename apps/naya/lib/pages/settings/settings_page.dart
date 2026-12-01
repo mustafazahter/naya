@@ -22,7 +22,7 @@ class SettingsPage extends ConsumerWidget {
     final session = ref.watch(sessionProvider);
     final account = session.value;
     return PageShell(
-      label: 'Ayarlar',
+      label: 'Hesap · görünüm · yapay zekâ',
       title: 'Ayarlar',
       intro: 'Görünüm, hesabın ve yapay zekâ modelleri.',
       children: [

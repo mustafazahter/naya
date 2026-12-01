@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
+import 'blueprint_backdrop.dart';
 import 'components.dart';
+import 'reveal.dart';
 import 'theme.dart';
 import 'tokens.dart';
 
@@ -40,55 +42,87 @@ class PageShell extends StatelessWidget {
             colors: [c.viewportTop, c.background],
           ),
         ),
-        child: SafeArea(
-          child: ListView(
-            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-            padding: const EdgeInsets.fromLTRB(
-              NayaSpace.gutter,
-              NayaSpace.md,
-              NayaSpace.gutter,
-              NayaSpace.xxxl,
-            ),
-            children: [
-              Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: maxWidth),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Align(
-                        alignment: Alignment.centerLeft,
-                        child: RoundIconButton(
-                          icon: Icons.arrow_back,
-                          tooltip: 'Geri',
-                          onPressed:
-                              onBack ?? () => Navigator.of(context).maybePop(),
-                        ),
-                      ),
-                      SizedBox(height: wide ? NayaSpace.xxxl : NayaSpace.xl),
-                      TechLabel(label, color: c.accent),
-                      const SizedBox(height: NayaSpace.sm),
-                      Text(
-                        title,
-                        style: context.text.display.copyWith(
-                          fontSize: wide ? 48 : 36,
-                          height: 1.04,
-                          letterSpacing: wide ? -1.4 : -0.9,
-                          color: c.text,
-                        ),
-                      ),
-                      if (intro != null) ...[
-                        const SizedBox(height: NayaSpace.md),
-                        Text(intro!, style: context.text.body),
-                      ],
-                      SizedBox(height: wide ? NayaSpace.xxl : NayaSpace.xl),
-                      ...children,
-                    ],
-                  ),
+        child: Stack(
+          children: [
+            const Positioned.fill(child: BlueprintBackdrop(height: 460)),
+            SafeArea(
+              child: ListView(
+                keyboardDismissBehavior:
+                    ScrollViewKeyboardDismissBehavior.onDrag,
+                padding: const EdgeInsets.fromLTRB(
+                  NayaSpace.gutter,
+                  NayaSpace.md,
+                  NayaSpace.gutter,
+                  NayaSpace.xxxl,
                 ),
+                children: [
+                  Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: maxWidth),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Align(
+                            alignment: Alignment.centerLeft,
+                            child: RoundIconButton(
+                              icon: Icons.arrow_back,
+                              tooltip: 'Geri',
+                              onPressed:
+                                  onBack ??
+                                  () => Navigator.of(context).maybePop(),
+                            ),
+                          ),
+                          SizedBox(height: wide ? 64 : NayaSpace.xl),
+                          Reveal(
+                            child: Row(
+                              children: [
+                                Container(
+                                  width: 24,
+                                  height: 1,
+                                  color: c.accent,
+                                ),
+                                const SizedBox(width: NayaSpace.md),
+                                TechLabel(label, color: c.accent),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: NayaSpace.md),
+                          Reveal(
+                            delay: const Duration(milliseconds: 80),
+                            child: Text(
+                              title,
+                              style: context.text.display.copyWith(
+                                fontSize: wide ? 56 : 38,
+                                height: 1.03,
+                                letterSpacing: wide ? -2 : -1,
+                                fontWeight: FontWeight.w600,
+                                color: c.text,
+                              ),
+                            ),
+                          ),
+                          if (intro != null) ...[
+                            const SizedBox(height: NayaSpace.md),
+                            Reveal(
+                              delay: const Duration(milliseconds: 160),
+                              child: Text(
+                                intro!,
+                                style: context.text.body.copyWith(
+                                  fontSize: 16,
+                                  height: 1.55,
+                                ),
+                              ),
+                            ),
+                          ],
+                          SizedBox(height: wide ? NayaSpace.xxl : NayaSpace.xl),
+                          ...children,
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
