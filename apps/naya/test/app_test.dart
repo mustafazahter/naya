@@ -56,7 +56,7 @@ void main() {
     testWidgets('şablonlar ve dosyalar görünür', (tester) async {
       useTallScreen(tester);
       await pumpApp(tester);
-      expect(find.text('Neyi inceliyoruz?'), findsOneWidget);
+      expect(find.text('Kütüphane · S1000D 5.0'.toUpperCase()), findsOneWidget);
       expect(find.text('Bisiklet'), findsOneWidget);
       expect(find.text('Jeneratör 5 kVA'), findsOneWidget);
     });
@@ -136,7 +136,7 @@ void main() {
       router.pop();
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 600));
-      expect(find.text('Neyi inceliyoruz?'), findsOneWidget);
+      expect(find.text('Kütüphane · S1000D 5.0'.toUpperCase()), findsOneWidget);
     });
 
     testWidgets('adres başka ürüne geçince çalışma alanı yeniden kurulur', (
@@ -162,7 +162,7 @@ void main() {
       await tester.tap(find.text('Kütüphaneye dön'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 600));
-      expect(find.text('Neyi inceliyoruz?'), findsOneWidget);
+      expect(find.text('Kütüphane · S1000D 5.0'.toUpperCase()), findsOneWidget);
     });
 
     testWidgets('bilinmeyen adres', (tester) async {

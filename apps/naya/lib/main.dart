@@ -6,6 +6,7 @@ import 'package:flutter_web_plugins/url_strategy.dart';
 import 'app/app.dart';
 import 'shared/api/api_client.dart';
 import 'shared/api/token_store.dart';
+import 'shared/preferences/theme_preference.dart';
 
 Future<void> main() async {
   // Web'de adresler `#/` olmadan: `/urun/<id>`, `/ayarlar`. Sunucu bilinmeyen
@@ -24,6 +25,8 @@ Future<void> main() async {
   container.read(apiClientProvider).token = await container
       .read(tokenStoreProvider)
       .read();
+  // Seçilen tema ilk kareden önce: açılışta yanlış tema yanıp sönmesin.
+  await container.read(themePreferenceProvider.notifier).load();
   runApp(
     UncontrolledProviderScope(container: container, child: const NayaApp()),
   );

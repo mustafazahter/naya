@@ -6,7 +6,13 @@ import '../../shared/ui/tokens.dart';
 import 'product.dart';
 import 'product_glyph.dart';
 
-/// Kütüphanedeki ürün kartı: üstte teknik çizim, altta ad ve sayılar.
+/// Kütüphanedeki ürün kartı: üstte ışıklı bir sahnede ürün, altta adı,
+/// kısa tanımı ve sayıları.
+///
+/// Bütün kartlar aynı düzende: alt başlık iki satırlık yer kaplar, kısa
+/// olsa da. Böylece ızgarada başlıklar, çizgiler ve sayılar hizalı durur.
+/// Üstüne gelince kart hafifçe yükselir, ürün öne çıkar, altta bir vurgu
+/// çizgisi soldan sağa dolar; kenarlık renk değiştirip zıplamaz.
 class ProductCard extends StatefulWidget {
   const ProductCard({
     super.key,
@@ -29,82 +35,75 @@ class ProductCard extends StatefulWidget {
 
 class _ProductCardState extends State<ProductCard> {
   var _hovered = false;
+  var _focused = false;
+
+  bool get _active => _hovered || _focused;
 
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
     final p = widget.product;
     final number = (widget.index + 1).toString().padLeft(2, '0');
+    final reduce = MediaQuery.of(context).disableAnimations;
+    final duration = reduce ? Duration.zero : NayaMotion.slow;
 
     return Semantics(
       button: true,
       label: '${p.title} şablonunu aç',
-      child: MouseRegion(
-        onEnter: (_) {
-          widget.onHover?.call();
-          setState(() => _hovered = true);
+      child: FocusableActionDetector(
+        mouseCursor: SystemMouseCursors.click,
+        onShowFocusHighlight: (v) => setState(() => _focused = v),
+        onShowHoverHighlight: (v) {
+          if (v) widget.onHover?.call();
+          setState(() => _hovered = v);
         },
-        onExit: (_) => setState(() => _hovered = false),
+        actions: {
+          ActivateIntent: CallbackAction<ActivateIntent>(
+            onInvoke: (_) => widget.onOpen(),
+          ),
+        },
         child: GestureDetector(
           onTap: widget.onOpen,
-          child: AnimatedContainer(
-            duration: NayaMotion.base,
-            curve: NayaMotion.standard,
-            decoration: BoxDecoration(
-              color: c.surface,
-              borderRadius: const BorderRadius.all(NayaRadius.lg),
-              border: Border.all(color: _hovered ? c.accent : c.line),
-            ),
-            clipBehavior: Clip.antiAlias,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                // Çizim kalan alanı alır; yazı büyüyünce metin taşmaz.
-                Expanded(
-                  child: _Drawing(
-                    product: p,
-                    number: number,
-                    hovered: _hovered,
-                  ),
+          child: AnimatedSlide(
+            duration: duration,
+            curve: NayaMotion.decelerate,
+            offset: Offset(0, _active ? -0.012 : 0),
+            child: AnimatedContainer(
+              duration: duration,
+              curve: NayaMotion.decelerate,
+              decoration: BoxDecoration(
+                color: c.surface,
+                borderRadius: const BorderRadius.all(NayaRadius.lg),
+                border: Border.all(
+                  color: _focused ? c.accent : c.line,
+                  width: _focused ? 1.5 : 1,
                 ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(
-                    NayaSpace.lg,
-                    NayaSpace.md,
-                    NayaSpace.lg,
-                    NayaSpace.lg,
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(
+                      alpha: _active ? 0.22 : 0.06,
+                    ),
+                    blurRadius: _active ? 36 : 12,
+                    spreadRadius: -6,
+                    offset: Offset(0, _active ? 22 : 8),
                   ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Text(p.title, style: context.text.heading),
-                          ),
-                          AnimatedSlide(
-                            duration: NayaMotion.base,
-                            curve: NayaMotion.standard,
-                            offset: Offset(_hovered ? 0.2 : 0, 0),
-                            child: Icon(
-                              Icons.arrow_forward,
-                              size: 18,
-                              color: _hovered ? c.accent : c.textMuted,
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 2),
-                      Text(p.subtitle, style: context.text.small),
-                      const SizedBox(height: NayaSpace.md),
-                      TechLabel(
-                        '${p.partCount} parça · ${p.faultCount} arıza · '
-                        '${p.moduleCount} DM',
-                      ),
-                    ],
+                ],
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(
+                    child: _Stage(
+                      product: p,
+                      number: number,
+                      active: _active,
+                      duration: duration,
+                    ),
                   ),
-                ),
-              ],
+                  _Info(product: p, active: _active, duration: duration),
+                ],
+              ),
             ),
           ),
         ),
@@ -113,21 +112,169 @@ class _ProductCardState extends State<ProductCard> {
   }
 }
 
-class _Drawing extends StatelessWidget {
-  const _Drawing({
+/// Kartın alt yarısı: ad, iki satırlık yer kaplayan tanım, sayılar.
+class _Info extends StatelessWidget {
+  const _Info({
     required this.product,
-    required this.number,
-    required this.hovered,
+    required this.active,
+    required this.duration,
   });
 
   final Product product;
-  final String number;
-  final bool hovered;
+  final bool active;
+  final Duration duration;
 
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    return Container(
+    final small = context.text.small;
+    // İki satırın yüksekliği: yazı büyütülse de bütün kartlarda aynı.
+    final twoLines =
+        MediaQuery.textScalerOf(context)
+            .scale((small.fontSize ?? 13) * (small.height ?? 1.4)) *
+        2;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        NayaSpace.xl,
+        NayaSpace.lg,
+        NayaSpace.lg,
+        NayaSpace.lg,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  product.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: context.text.heading,
+                ),
+              ),
+              _Arrow(active: active, duration: duration),
+            ],
+          ),
+          const SizedBox(height: NayaSpace.xs),
+          SizedBox(
+            height: twoLines,
+            child: Text(
+              product.subtitle,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: small,
+            ),
+          ),
+          const SizedBox(height: NayaSpace.md),
+          // Vurgu çizgisi: üstüne gelince soldan sağa dolar.
+          Stack(
+            children: [
+              Container(height: 1, color: c.line),
+              AnimatedFractionallySizedBox(
+                duration: duration,
+                curve: NayaMotion.decelerate,
+                widthFactor: active ? 1 : 0,
+                child: Container(height: 1, color: c.accent),
+              ),
+            ],
+          ),
+          const SizedBox(height: NayaSpace.md),
+          Row(
+            children: [
+              _Stat(value: product.partCount, label: 'parça'),
+              _Stat(value: product.faultCount, label: 'arıza'),
+              _Stat(value: product.moduleCount, label: 'DM'),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _Stat extends StatelessWidget {
+  const _Stat({required this.value, required this.label});
+
+  final int value;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    return Expanded(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.baseline,
+        textBaseline: TextBaseline.alphabetic,
+        children: [
+          Text(
+            '$value',
+            style: context.text.mono.copyWith(
+              color: c.text,
+              fontSize: 15,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+          const SizedBox(width: 6),
+          Flexible(child: TechLabel(label, color: c.textMuted)),
+        ],
+      ),
+    );
+  }
+}
+
+/// Sağdaki ok: üstüne gelince vurgu renginde dolu bir daireye döner.
+class _Arrow extends StatelessWidget {
+  const _Arrow({required this.active, required this.duration});
+
+  final bool active;
+  final Duration duration;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    return AnimatedContainer(
+      duration: duration,
+      curve: NayaMotion.decelerate,
+      width: 34,
+      height: 34,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: active ? c.accent : Colors.transparent,
+        border: Border.all(color: active ? c.accent : c.line),
+      ),
+      child: AnimatedRotation(
+        duration: duration,
+        curve: NayaMotion.decelerate,
+        turns: active ? 0 : -0.125,
+        child: Icon(
+          Icons.arrow_forward,
+          size: 16,
+          color: active ? c.onAccent : c.textSecondary,
+        ),
+      ),
+    );
+  }
+}
+
+/// Ürünün durduğu sahne: teknik ızgara, arkadan ışık, altta gölge.
+class _Stage extends StatelessWidget {
+  const _Stage({
+    required this.product,
+    required this.number,
+    required this.active,
+    required this.duration,
+  });
+
+  final Product product;
+  final String number;
+  final bool active;
+  final Duration duration;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    return DecoratedBox(
       decoration: BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.topCenter,
@@ -137,31 +284,53 @@ class _Drawing extends StatelessWidget {
         border: Border(bottom: BorderSide(color: c.line)),
       ),
       child: Stack(
+        fit: StackFit.expand,
         children: [
-          Positioned.fill(child: CustomPaint(painter: _DotGrid(c.line))),
+          CustomPaint(painter: _DotGrid(c.line)),
+          // Arkadan gelen ışık; üstüne gelince güçlenir.
+          AnimatedOpacity(
+            duration: duration,
+            curve: NayaMotion.standard,
+            opacity: active ? 1 : 0.45,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: RadialGradient(
+                  center: const Alignment(0, 0.05),
+                  radius: 0.75,
+                  colors: [
+                    c.accent.withValues(alpha: 0.2),
+                    c.accent.withValues(alpha: 0),
+                  ],
+                ),
+              ),
+            ),
+          ),
           Positioned(
-            left: NayaSpace.md,
-            top: NayaSpace.md,
+            left: NayaSpace.lg,
+            top: NayaSpace.lg,
             child: TechLabel(number),
           ),
           Positioned(
-            right: NayaSpace.md,
-            top: NayaSpace.md,
-            child: TechLabel(product.isTemplate ? 'Şablon' : 'Dosya'),
+            right: NayaSpace.lg,
+            top: NayaSpace.lg,
+            child: _Badge(product.isTemplate ? 'Şablon' : 'Dosya'),
           ),
-          Center(
-            child: Padding(
-              padding: product.thumbnail == null
-                  ? const EdgeInsets.fromLTRB(28, 28, 28, 14)
-                  : const EdgeInsets.fromLTRB(8, 16, 8, 2),
-              child: AnimatedScale(
-                duration: NayaMotion.slow,
+          Padding(
+            padding: product.thumbnail == null
+                ? const EdgeInsets.fromLTRB(40, 44, 40, 24)
+                : const EdgeInsets.fromLTRB(20, 40, 20, 14),
+            child: AnimatedScale(
+              duration: duration,
+              curve: NayaMotion.decelerate,
+              scale: active ? 1.06 : 1,
+              child: AnimatedSlide(
+                duration: duration,
                 curve: NayaMotion.decelerate,
-                scale: hovered ? 1.04 : 1,
+                offset: Offset(0, active ? -0.03 : 0),
                 child: product.thumbnail == null
                     ? ProductGlyph(
                         category: product.category,
-                        color: hovered ? c.accent : c.platinum,
+                        color: active ? c.accent : c.platinum,
                       )
                     : Image.asset(
                         product.thumbnail!,
@@ -173,6 +342,28 @@ class _Drawing extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _Badge extends StatelessWidget {
+  const _Badge(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: c.surface.withValues(alpha: 0.7),
+        borderRadius: const BorderRadius.all(NayaRadius.pill),
+        border: Border.all(color: c.line),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+        child: TechLabel(text),
       ),
     );
   }
