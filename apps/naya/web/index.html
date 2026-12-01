@@ -30,6 +30,13 @@
     oturur (parçalara ayırmanın tersi), teşhisteki tarama bandı içinden
     geçer. Sayaç ve alttaki çizgi viewer'daki model yükleyiciyle aynı dil.
   -->
+  <script>
+    // Ayarlardan seçilen tema (uygulama localStorage'a yazıyor).
+    try {
+      var tema = localStorage.getItem('naya.theme');
+      if (tema === 'light' || tema === 'dark') document.documentElement.setAttribute('data-theme', tema);
+    } catch (e) {}
+  </script>
   <style>
     :root {
       --bg: #0A0C0F; --top: #131820; --bottom: #07090C;
@@ -39,12 +46,19 @@
       --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
       --sans: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     }
+    /* Açık tema: cihaz açıksa (ayarlardan koyu seçilmediyse) ya da
+       ayarlardan açık seçildiyse. */
     @media (prefers-color-scheme: light) {
-      :root {
+      :root:not([data-theme="dark"]) {
         --bg: #F3F5F7; --top: #FAFBFC; --bottom: #E2E7ED;
         --line: rgba(20, 24, 30, .05); --text: #14181E; --muted: #646C77;
         --light: #1B2027; --dark: #6B737E; --accent: #336ABF;
       }
+    }
+    :root[data-theme="light"] {
+      --bg: #F3F5F7; --top: #FAFBFC; --bottom: #E2E7ED;
+      --line: rgba(20, 24, 30, .05); --text: #14181E; --muted: #646C77;
+      --light: #1B2027; --dark: #6B737E; --accent: #336ABF;
     }
     html, body { margin: 0; height: 100%; background: var(--bg); }
 
