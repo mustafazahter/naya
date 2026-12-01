@@ -26,3 +26,20 @@ Renkler: zemin `#0A0C0F`, açık yüz `#ECEFF3`, koyu yüz `#7C838D`, vurgu `#8D
 | `naya-loading_512x512.webm` / `.mov` | Web sayfasında `<video>` ile (Safari için `.mov`) |
 | `naya-loading-light_*` | Açık tema |
 | `naya-loading-still_512x512.svg` / `.png` | Hareket azaltma açıkken gösterilecek sabit kare |
+
+## Uygulama ikonu
+
+`icon/make_icons.py` bütün ikonları tek tasarımdan üretir (Pillow ve numpy): koyu grafit zeminde metal geçişli Λ, arkada çelik mavi ışık, büyük boyutlarda ince ölçü kadranı (açılış ekranındakiyle aynı).
+
+```bash
+python3 assets/brand/icon/make_icons.py
+```
+
+| Çıktı | Nerede |
+|---|---|
+| `icon/naya-icon-1024.png` | Kaynak; mağaza ve sunum |
+| `apps/naya/web/favicon.svg`, `favicon.png` | Tarayıcı sekmesi (SVG elle yazıldı, PNG üretiliyor) |
+| `apps/naya/web/icons/` | PWA ikonları, maskeli sürümler, `apple-touch-icon.png` |
+| `apps/naya/android/.../mipmap-*/` | Başlatıcı ikonu (eski, yuvarlak, uyarlanabilir katmanlar, Android 13 tek renk) ve açılış ekranının amblemi |
+
+Android açılışı (`launch_background.xml`, `values-v31`) `#0A0C0F` zeminde amblem gösterir.

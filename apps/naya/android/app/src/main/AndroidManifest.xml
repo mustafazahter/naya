@@ -3,9 +3,10 @@
          debug ve profile derlemelerine koyuyor; release APK ağa çıkamıyordu. -->
     <uses-permission android:name="android.permission.INTERNET"/>
     <application
-        android:label="naya"
+        android:label="NAYA"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
         android:networkSecurityConfig="@xml/network_security_config">
         <activity
             android:name=".MainActivity"
