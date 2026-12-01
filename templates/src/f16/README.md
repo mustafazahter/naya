@@ -80,6 +80,7 @@ Kaynak dosyalar repoya girmiyor. Sketchfab'dan orijinal kaynaklar (OBJ ve uçağ
 ```bash
 cd templates/src/f16/scripts
 blender -b --python build_model.py -- "General Dynamics F-16D Block 60.obj" Turbofan_Engine.obj textures/ ../model/product.glb
+blender -b --python ../../../scripts/shrink_model.py -- ../model/product.glb ../model/product.glb --max-tris 8000 --quality 70 --keep casing
 blender -b --python render_icn.py -- ../model/product.glb cikti/
 ```
 
@@ -98,6 +99,8 @@ blender -b --python templates/scripts/render_thumbnail.py -- templates/src/f16/m
 5. Kaynaktaki 16 kenarlı tekerlekleri siler; yerlerine lastik, jant, göbek ve ana tekerleklerde fren diski yapar.
 6. Malzemeleri düğüme göre yeniden renklendirir: üst yüzeyler koyu gri, alt yüzeyler açık gri (yüzün üstünde ve altında ne olduğuna dikey ışınla bakılır; kaynakta bazı normaller ters), kanopinin önünde koyu yansıma önleyici şerit, koyu radom, iniş takımı yuvaları ve egzoz tüneli koyu. Kokpitte kaynağın kendi panel ve koltuk dokuları kullanılır; ekranlar kapalı ekran renginde. Lambalar sol kırmızı, sağ yeşil, kuyruk ve iniş lambaları beyaz.
 7. Uçağı 15 m boya ölçekler ve burnunu -Y'ye çevirir.
+
+Ardından `templates/scripts/shrink_model.py` ilk açılış için küçültür (4,6 MB → 2,4 MB): motorun iç parçaları kaynakta çok sık örülmüş (424 bin üçgenin ~340 bini), 8 binden çok üçgeni olan parçalar sadeleşir (→ 197 bin), dokular yeniden kodlanır, Draco nicemlemesi düşer (konum adımı ~4 mm). Motor kabuğu sadeleşince içteki kanatlar dışarı taşıyor; dokunulmaz (`--keep casing`).
 
 Renkler glTF'de doğrusal değer olarak yazılır ve viewer'da açık görünür; bu yüzden koyu tutuldu.
 
