@@ -159,6 +159,7 @@ class _ModelLoaderState extends State<ModelLoader>
                     sweep: reduce ? null : _sweep,
                     line: c.line,
                     accent: c.accent,
+                    edge: c.viewportBottom,
                   ),
                 ),
               ),
@@ -255,22 +256,35 @@ class _RevealedTitle extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
+    // Dar ekranda yazı küçülür; satır yalnız kelime arasından bölünür.
+    final width = MediaQuery.sizeOf(context).width;
     final style = context.text.display.copyWith(
       color: c.text,
-      fontSize: 48,
+      fontSize: width < 420 ? 34 : 48,
       height: 1.05,
-      letterSpacing: -1.2,
+      letterSpacing: width < 420 ? -0.8 : -1.2,
     );
     final letters = text.characters.toList();
+    final words = text.split(' ');
     return AnimatedBuilder(
       animation: animation,
-      builder: (context, _) => Wrap(
-        alignment: WrapAlignment.center,
-        children: [
-          for (final (i, letter) in letters.indexed)
-            _letter(letter, i, letters.length, style),
-        ],
-      ),
+      builder: (context, _) {
+        var index = 0;
+        return Wrap(
+          alignment: WrapAlignment.center,
+          spacing: (style.fontSize ?? 48) * 0.28,
+          children: [
+            for (final word in words)
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  for (final letter in word.characters)
+                    _letter(letter, index++, letters.length, style),
+                ],
+              ),
+          ],
+        );
+      },
     );
   }
 
@@ -402,11 +416,16 @@ class _BlueprintPainter extends CustomPainter {
     required this.sweep,
     required this.line,
     required this.accent,
+    required this.edge,
   }) : super(repaint: sweep);
 
   final Animation<double>? sweep;
   final Color line;
   final Color accent;
+
+  /// Kenarlarda ızgaranın söndüğü renk: temanın zemini (siyah değil;
+  /// açık temada perde kapkara görünüyordu).
+  final Color edge;
 
   static const _cell = 32.0;
 
@@ -448,13 +467,14 @@ class _BlueprintPainter extends CustomPainter {
       }
     }
 
-    // Kenarlara doğru kararan bir örtü; ızgara ortada okunur, kenarda söner.
+    // Kenarlara doğru zemine karışan bir örtü; ızgara ortada okunur,
+    // kenarda söner.
     canvas.drawRect(
       Offset.zero & size,
       Paint()
         ..shader = RadialGradient(
           radius: 0.9,
-          colors: [Colors.transparent, Colors.black.withValues(alpha: 0.55)],
+          colors: [edge.withValues(alpha: 0), edge.withValues(alpha: 0.85)],
         ).createShader(Offset.zero & size),
     );
 
@@ -481,5 +501,5 @@ class _BlueprintPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_BlueprintPainter old) =>
-      old.line != line || old.accent != accent;
+      old.line != line || old.accent != accent || old.edge != edge;
 }

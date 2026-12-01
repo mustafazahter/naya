@@ -62,6 +62,9 @@ interface Scan {
   done: () => void;
 }
 
+/** İlk boydaki dikey görüş açısı (derece). */
+const BASE_FOV = 35;
+
 /** Cevap beklenirken bir geçişin süresi. */
 const SEARCH_SECONDS = 2.4;
 
@@ -235,7 +238,9 @@ export interface ViewerState {
 export class NayaViewer {
   private readonly renderer: THREE.WebGLRenderer;
   private readonly scene = new THREE.Scene();
-  private readonly camera = new THREE.PerspectiveCamera(35, 1, 0.01, 200);
+  private readonly camera = new THREE.PerspectiveCamera(BASE_FOV, 1, 0.01, 200);
+  /** Görüş açısının BASE_FOV olduğu tuval yüksekliği (ilk boy). */
+  private baseHeight = 0;
   private readonly controls: CameraControls;
   private readonly clock = new THREE.Clock();
   private readonly raycaster = new THREE.Raycaster();
@@ -780,7 +785,16 @@ export class NayaViewer {
     if (!w || !h) return;
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
+    // Yükseklik değişince (telefonda viewer ile sohbet arasındaki bölme
+    // sürüklenince) model büyüyüp küçülmesin, görüntü yalnız kırpılsın:
+    // görüş açısı yükseklikle orantılı. Önceden her karede yakınlaşıp
+    // uzaklaştığı için model gidip geliyordu.
+    if (!this.baseHeight) this.baseHeight = h;
+    const half = Math.atan(Math.tan(THREE.MathUtils.degToRad(BASE_FOV / 2)) * (h / this.baseHeight));
+    this.camera.fov = THREE.MathUtils.clamp(THREE.MathUtils.radToDeg(half * 2), 12, 90);
     this.camera.updateProjectionMatrix();
+    // Yeni boyda hemen bir kare: tarayıcı gerilmiş eski kareyi göstermesin.
+    this.renderer.render(this.scene, this.camera);
   }
 
   /** Modeli zemine oturtur ve yatayda ortalar. */

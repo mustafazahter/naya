@@ -32,7 +32,7 @@ void main() {
 
   testWidgets('yarı yarıya açılır', (tester) async {
     await pump(tester);
-    expect(topHeight(tester), closeTo((828 - 28) * 0.5, 1));
+    expect(topHeight(tester), closeTo((828 - 22) * 0.5, 1));
   });
 
   testWidgets('tutamaç bırakılınca en yakın noktaya oturur', (tester) async {
@@ -47,7 +47,7 @@ void main() {
     final controller = await pump(tester);
     controller.suggest(SplitController.focus);
     await tester.pumpAndSettle();
-    expect(topHeight(tester), closeTo((828 - 28) * 0.66, 1));
+    expect(topHeight(tester), closeTo((828 - 22) * 0.66, 1));
 
     await tester.drag(find.byType(GestureDetector).last, const Offset(0, 400));
     await tester.pumpAndSettle();

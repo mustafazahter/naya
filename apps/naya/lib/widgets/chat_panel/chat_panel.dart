@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../../entities/diagnosis/diagnosis.dart';
@@ -137,7 +139,15 @@ class ChatPanel extends StatelessWidget {
       ],
       if (diagnosing) ...[
         const SizedBox(height: NayaSpace.lg),
-        const _Thinking('Sistemler taranıyor…'),
+        const _Thinking(
+          'Sistemler taranıyor',
+          steps: [
+            'Belirti okunuyor',
+            'Sistemler taranıyor',
+            'Parçalar karşılaştırılıyor',
+            'Bakım kılavuzu aranıyor',
+          ],
+        ),
       ],
       if (notice != null) ...[
         const SizedBox(height: NayaSpace.lg),
@@ -281,25 +291,200 @@ class _Toolbar extends StatelessWidget {
 }
 
 /// Teşhis ya da cevap beklenirken.
-class _Thinking extends StatelessWidget {
-  const _Thinking(this.label);
+/// Yapay zekâ çalışırken: nabız gibi atan bir nokta, ölçü çentikli bir
+/// şerit üzerinde gidip gelen ışık ve (verildiyse) sırayla değişen aşama
+/// adları. Modeldeki tarama bandıyla aynı dil.
+class _Thinking extends StatefulWidget {
+  const _Thinking(this.label, {this.steps = const []});
 
   final String label;
+
+  /// Sırayla gösterilen aşamalar; boşsa yalnız [label].
+  final List<String> steps;
+
+  @override
+  State<_Thinking> createState() => _ThinkingState();
+}
+
+class _ThinkingState extends State<_Thinking>
+    with SingleTickerProviderStateMixin {
+  late final _time = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1600),
+  );
+  var _step = 0;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _time.value = 0.5;
+    } else if (!_time.isAnimating) {
+      _time.repeat();
+    }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    // Her turda bir sonraki aşama; son aşamada kalır.
+    _time.addStatusListener((_) {});
+    _time.addListener(() {
+      if (_time.value < 0.02 && widget.steps.isNotEmpty) {
+        final next = (_step + 1).clamp(0, widget.steps.length - 1);
+        if (next != _step) setState(() => _step = next);
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _time.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    return Row(
-      children: [
-        SizedBox.square(
-          dimension: 16,
-          child: CircularProgressIndicator(strokeWidth: 2, color: c.accent),
+    final step = widget.steps.isEmpty ? null : widget.steps[_step];
+    return Semantics(
+      liveRegion: true,
+      label: step ?? widget.label,
+      child: ExcludeSemantics(
+        child: Container(
+          padding: const EdgeInsets.all(NayaSpace.md),
+          decoration: BoxDecoration(
+            color: c.surface,
+            borderRadius: const BorderRadius.all(NayaRadius.md),
+            border: Border.all(color: c.line),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(
+                children: [
+                  AnimatedBuilder(
+                    animation: _time,
+                    builder: (context, _) {
+                      final pulse =
+                          0.5 + 0.5 * math.sin(_time.value * math.pi * 2);
+                      return Container(
+                        width: 8,
+                        height: 8,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: c.accent,
+                          boxShadow: [
+                            BoxShadow(
+                              color: c.accent.withValues(alpha: 0.5 * pulse),
+                              blurRadius: 10 * pulse,
+                              spreadRadius: 2 * pulse,
+                            ),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
+                  const SizedBox(width: NayaSpace.sm),
+                  Expanded(child: TechLabel(widget.label, color: c.accent)),
+                ],
+              ),
+              const SizedBox(height: NayaSpace.md),
+              SizedBox(
+                height: 14,
+                child: CustomPaint(
+                  painter: _ScanTrack(
+                    time: _time,
+                    line: c.lineStrong,
+                    accent: c.accent,
+                  ),
+                  size: Size.infinite,
+                ),
+              ),
+              if (step != null) ...[
+                const SizedBox(height: NayaSpace.sm),
+                AnimatedSwitcher(
+                  duration: NayaMotion.base,
+                  transitionBuilder: (child, a) => FadeTransition(
+                    opacity: a,
+                    child: SlideTransition(
+                      position: Tween(
+                        begin: const Offset(0, 0.4),
+                        end: Offset.zero,
+                      ).animate(a),
+                      child: child,
+                    ),
+                  ),
+                  child: Text(
+                    step,
+                    key: ValueKey(step),
+                    style: context.text.small.copyWith(color: c.textSecondary),
+                  ),
+                ),
+              ],
+            ],
+          ),
         ),
-        const SizedBox(width: NayaSpace.md),
-        Text(label, style: context.text.body.copyWith(color: c.textSecondary)),
-      ],
+      ),
     );
   }
+}
+
+/// Ölçü çentikli şerit ve üzerinde gidip gelen ışık.
+class _ScanTrack extends CustomPainter {
+  _ScanTrack({required this.time, required this.line, required this.accent})
+    : super(repaint: time);
+
+  final Animation<double> time;
+  final Color line;
+  final Color accent;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final mid = size.height / 2;
+    final tick = Paint()
+      ..color = line
+      ..strokeWidth = 1;
+    const step = 6.0;
+    for (var x = 0.0; x <= size.width; x += step) {
+      final long = (x / step).round() % 5 == 0;
+      canvas.drawLine(
+        Offset(x, mid - (long ? 5 : 2)),
+        Offset(x, mid + (long ? 5 : 2)),
+        tick,
+      );
+    }
+    // Işık gidip gelir; yumuşak başlar, yumuşak durur.
+    final t = time.value;
+    final ping = t < 0.5 ? t * 2 : 2 - t * 2;
+    final eased = ping * ping * (3 - 2 * ping);
+    final beam = size.width * 0.22;
+    final x = -beam + (size.width + beam) * eased;
+    final rect = Rect.fromLTWH(x, 0, beam, size.height);
+    canvas.drawRect(
+      rect,
+      Paint()
+        ..shader = LinearGradient(
+          colors: [
+            accent.withValues(alpha: 0),
+            accent.withValues(alpha: 0.55),
+            accent.withValues(alpha: 0),
+          ],
+        ).createShader(rect),
+    );
+    canvas.drawLine(
+      Offset(x + beam / 2, 0),
+      Offset(x + beam / 2, size.height),
+      Paint()
+        ..color = accent
+        ..strokeWidth = 1.5,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_ScanTrack old) =>
+      old.time != time || old.line != line || old.accent != accent;
 }
 
 class _ErrorMessage extends StatelessWidget {
