@@ -607,12 +607,15 @@ class _WorkspacePageState extends ConsumerState<WorkspacePage> {
             '&map=${Uri.encodeQueryComponent('$map')}',
         controller: _viewer,
         onPartTap: _onNodeTap,
+        onEmptyTap: _closeDocked,
         partLabel: (node) => data?.nodeLabel(node) ?? node,
-        onOpenDetails: (node) {
-          final part = data?.partForNode(node);
-          if (part != null) widget.onOpenPart(part.id);
-        },
-        credit: _creditLine(product),
+        // Geniş ekranda kart açıkken ayrıntılar zaten kartta.
+        onOpenDetails: _docked != null
+            ? null
+            : (node) {
+                final part = data?.partForNode(node);
+                if (part != null) widget.onOpenPart(part.id);
+              },
         onBack: _leave,
       );
     } else {
@@ -665,28 +668,24 @@ class _WorkspacePageState extends ConsumerState<WorkspacePage> {
                   ),
                   child: SizedBox(
                     width: 420,
-                    child: IndexedStack(
-                      index: _docked == null || data == null ? 0 : 1,
-                      sizing: StackFit.expand,
-                      children: [
-                        chat,
-                        if (_docked != null && data != null)
-                          _DockedSheet(
-                            key: ValueKey(_docked),
-                            content: data,
-                            docked: _docked!,
-                            onClose: _closeDocked,
-                            onOpenModule: widget.onOpenModule,
-                            onOpenDetails: (id) {
-                              _closeDocked();
-                              widget.onOpenPart(id);
-                            },
-                            onAsk: _askAbout,
-                            onPartChanged: (part) => _focusPart(data, part),
-                          )
-                        else
-                          const SizedBox.shrink(),
-                      ],
+                    child: _SideSwap(
+                      showCard: _docked != null && data != null,
+                      chat: chat,
+                      card: _docked != null && data != null
+                          ? _DockedSheet(
+                              key: ValueKey(_docked),
+                              content: data,
+                              docked: _docked!,
+                              onClose: _closeDocked,
+                              onOpenModule: widget.onOpenModule,
+                              onOpenDetails: (id) {
+                                _closeDocked();
+                                widget.onOpenPart(id);
+                              },
+                              onAsk: _askAbout,
+                              onPartChanged: (part) => _focusPart(data, part),
+                            )
+                          : null,
                     ),
                   ),
                 ),
@@ -708,13 +707,92 @@ class _WorkspacePageState extends ConsumerState<WorkspacePage> {
       ),
     );
   }
+}
 
-  /// CC BY atfı uygulamada görünmeli: "Model: T-FLEX CAD ST · CC BY 4.0".
-  static String? _creditLine(Product product) {
-    if (product.credits.isEmpty) return null;
-    final credit = product.credits.first;
-    final license = credit.license.replaceAll('-', ' ');
-    return 'Model: ${credit.author} · $license';
+/// Sağ sütunda sohbet ile parça kartı arasındaki geçiş. Sohbet hep
+/// kurulu kalır (yazılan mesaj, kaydırma yeri kaybolmaz); kart açılınca
+/// sohbet hafifçe sola kayıp söner, kart sağdan süzülerek gelir. Başka
+/// parçaya geçince kartlar yer değiştirir.
+class _SideSwap extends StatefulWidget {
+  const _SideSwap({
+    required this.showCard,
+    required this.chat,
+    required this.card,
+  });
+
+  final bool showCard;
+  final Widget chat;
+  final Widget? card;
+
+  @override
+  State<_SideSwap> createState() => _SideSwapState();
+}
+
+class _SideSwapState extends State<_SideSwap> {
+  /// Kart açıldıktan ve sohbet söndükten sonra sohbet ağaçtan gizlenir
+  /// (durumu korunur); ekran okuyucu ve klavye ona ulaşmaz.
+  var _chatHidden = false;
+
+  @override
+  void didUpdateWidget(_SideSwap old) {
+    super.didUpdateWidget(old);
+    if (!widget.showCard) _chatHidden = false;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final reduce = MediaQuery.of(context).disableAnimations;
+    final duration = reduce ? Duration.zero : NayaMotion.slow;
+    final showCard = widget.showCard;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        Visibility(
+          visible: !_chatHidden,
+          maintainState: true,
+          maintainAnimation: true,
+          child: IgnorePointer(
+            ignoring: showCard,
+            child: AnimatedSlide(
+              offset: showCard ? const Offset(-0.06, 0) : Offset.zero,
+              duration: duration,
+              curve: NayaMotion.standard,
+              child: AnimatedOpacity(
+                opacity: showCard ? 0 : 1,
+                duration: duration,
+                curve: NayaMotion.standard,
+                onEnd: () {
+                  if (mounted && widget.showCard) {
+                    setState(() => _chatHidden = true);
+                  }
+                },
+                child: widget.chat,
+              ),
+            ),
+          ),
+        ),
+        AnimatedSwitcher(
+          duration: duration,
+          reverseDuration: reduce ? Duration.zero : NayaMotion.base,
+          switchInCurve: NayaMotion.decelerate,
+          switchOutCurve: NayaMotion.accelerate,
+          transitionBuilder: (child, animation) => FadeTransition(
+            opacity: animation,
+            child: SlideTransition(
+              position: Tween(
+                begin: const Offset(0.08, 0),
+                end: Offset.zero,
+              ).animate(animation),
+              child: child,
+            ),
+          ),
+          layoutBuilder: (current, previous) =>
+              Stack(fit: StackFit.expand, children: [...previous, ?current]),
+          child:
+              widget.card ?? const SizedBox.shrink(key: ValueKey('kart-yok')),
+        ),
+      ],
+    );
   }
 }
 

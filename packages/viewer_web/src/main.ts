@@ -14,6 +14,12 @@ const viewer = new NayaViewer({
     partName.textContent = id ? readable(id) : "";
     send({ type: "partTap", part: id });
   },
+  onStateChange(state) {
+    send({ type: "state", ...state });
+    for (const [id, on] of [["explode", state.exploded], ["xray", state.xray]] as const) {
+      $(id).setAttribute("aria-pressed", String(on));
+    }
+  },
 });
 
 // Tıklayınca klavye odağı iframe'e geçer; Esc uygulamaya da ulaşsın.
