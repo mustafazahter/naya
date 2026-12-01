@@ -324,17 +324,31 @@ class _ThinkingState extends State<_Thinking>
     }
   }
 
+  /// Bir önceki karedeki değer; değer düşünce bir tur bitmiştir.
+  var _last = 0.0;
+
   @override
   void initState() {
     super.initState();
-    // Her turda bir sonraki aşama; son aşamada kalır.
-    _time.addStatusListener((_) {});
+    // Her tur bitince bir sonraki aşama; son aşamada kalır.
     _time.addListener(() {
-      if (_time.value < 0.02 && widget.steps.isNotEmpty) {
-        final next = (_step + 1).clamp(0, widget.steps.length - 1);
-        if (next != _step) setState(() => _step = next);
-      }
+      final value = _time.value;
+      final wrapped = value < _last;
+      _last = value;
+      if (!wrapped || widget.steps.isEmpty) return;
+      final next = (_step + 1).clamp(0, widget.steps.length - 1);
+      if (next != _step) setState(() => _step = next);
     });
+  }
+
+  @override
+  void didUpdateWidget(_Thinking old) {
+    super.didUpdateWidget(old);
+    if (widget.steps.isEmpty) {
+      _step = 0;
+    } else if (_step >= widget.steps.length) {
+      _step = widget.steps.length - 1;
+    }
   }
 
   @override
@@ -346,7 +360,10 @@ class _ThinkingState extends State<_Thinking>
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    final step = widget.steps.isEmpty ? null : widget.steps[_step];
+    // Hareket azaltılmışsa aşamalar ilerlemez; yalnız genel etiket.
+    final step = widget.steps.isEmpty || MediaQuery.disableAnimationsOf(context)
+        ? null
+        : widget.steps[_step];
     return Semantics(
       liveRegion: true,
       label: step ?? widget.label,

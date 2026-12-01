@@ -239,8 +239,11 @@ export class NayaViewer {
   private readonly renderer: THREE.WebGLRenderer;
   private readonly scene = new THREE.Scene();
   private readonly camera = new THREE.PerspectiveCamera(BASE_FOV, 1, 0.01, 200);
-  /** Görüş açısının BASE_FOV olduğu tuval yüksekliği (ilk boy). */
+  /** Görüş açısının BASE_FOV olduğu tuval boyu. */
   private baseHeight = 0;
+  private baseWidth = 0;
+  /** resize() bu karede çizdiyse döngü bir daha çizmez. */
+  private renderedThisFrame = false;
   private readonly controls: CameraControls;
   private readonly clock = new THREE.Clock();
   private readonly raycaster = new THREE.Raycaster();
@@ -653,6 +656,10 @@ export class NayaViewer {
       for (const part of this.parts) pose(part, this.explodeValue);
     }
     if (this.scanning) this.stepScan(delta);
+    if (this.renderedThisFrame) {
+      this.renderedThisFrame = false;
+      return;
+    }
     this.renderer.render(this.scene, this.camera);
   }
 
@@ -789,12 +796,35 @@ export class NayaViewer {
     // sürüklenince) model büyüyüp küçülmesin, görüntü yalnız kırpılsın:
     // görüş açısı yükseklikle orantılı. Önceden her karede yakınlaşıp
     // uzaklaştığı için model gidip geliyordu.
-    if (!this.baseHeight) this.baseHeight = h;
-    const half = Math.atan(Math.tan(THREE.MathUtils.degToRad(BASE_FOV / 2)) * (h / this.baseHeight));
-    this.camera.fov = THREE.MathUtils.clamp(THREE.MathUtils.radToDeg(half * 2), 12, 90);
-    this.camera.updateProjectionMatrix();
+    // Genişlik de değiştiyse (telefon döndü, pencere büyüdü) bu bir bölme
+    // sürüklemesi değil: açı baştan, kadraj yeniden kurulur.
+    if (!this.baseHeight || w !== this.baseWidth) {
+      const changed = this.baseWidth !== 0;
+      this.baseHeight = h;
+      this.baseWidth = w;
+      this.camera.fov = BASE_FOV;
+      this.camera.updateProjectionMatrix();
+      if (changed) this.refit();
+    } else {
+      const half = Math.atan(Math.tan(THREE.MathUtils.degToRad(BASE_FOV / 2)) * (h / this.baseHeight));
+      this.camera.fov = THREE.MathUtils.clamp(THREE.MathUtils.radToDeg(half * 2), 12, 90);
+      this.camera.updateProjectionMatrix();
+    }
     // Yeni boyda hemen bir kare: tarayıcı gerilmiş eski kareyi göstermesin.
+    // Döngü bu karede bir daha çizmesin.
+    this.controls.update(0);
+    this.fitDepthRange();
     this.renderer.render(this.scene, this.camera);
+    this.renderedThisFrame = true;
+  }
+
+  /** Kamerayı yönünü değiştirmeden modelin şimdiki hâline sığdırır. */
+  private refit(): void {
+    if (!this.model || this.intro) return;
+    const box = this.isolated
+      ? new THREE.Box3().setFromObject(this.isolated.node)
+      : this.boxAt(this.explodeTarget);
+    void this.controls.fitToBox(box, false, this.paddingFor(box));
   }
 
   /** Modeli zemine oturtur ve yatayda ortalar. */

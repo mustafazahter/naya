@@ -140,6 +140,7 @@ class _ReaderState extends State<_Reader> {
   Widget build(BuildContext context) {
     final c = context.colors;
     final steps = _steps;
+    final narrow = MediaQuery.sizeOf(context).width < 700;
     final progress = steps.isEmpty ? null : _done.length / steps.length;
     final ctx = _ReaderContext(
       productId: widget.productId,
@@ -208,9 +209,9 @@ class _ReaderState extends State<_Reader> {
                         Text(
                           doc.techName,
                           style: context.text.display.copyWith(
-                            fontSize: 48,
+                            fontSize: narrow ? 34 : 48,
                             height: 1.04,
-                            letterSpacing: -1.6,
+                            letterSpacing: narrow ? -0.9 : -1.6,
                             fontWeight: FontWeight.w600,
                           ),
                         ),

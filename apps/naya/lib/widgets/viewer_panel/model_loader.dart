@@ -265,7 +265,7 @@ class _RevealedTitle extends StatelessWidget {
       letterSpacing: width < 420 ? -0.8 : -1.2,
     );
     final letters = text.characters.toList();
-    final words = text.split(' ');
+    final words = text.split(RegExp(r'\s+')).where((w) => w.isNotEmpty);
     return AnimatedBuilder(
       animation: animation,
       builder: (context, _) {
@@ -275,12 +275,16 @@ class _RevealedTitle extends StatelessWidget {
           spacing: (style.fontSize ?? 48) * 0.28,
           children: [
             for (final word in words)
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  for (final letter in word.characters)
-                    _letter(letter, index++, letters.length, style),
-                ],
+              // Tek kelime sütundan genişse taşmasın, küçülsün.
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    for (final letter in word.characters)
+                      _letter(letter, index++, letters.length, style),
+                  ],
+                ),
               ),
           ],
         );

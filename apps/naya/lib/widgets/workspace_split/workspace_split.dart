@@ -183,7 +183,8 @@ class _WorkspaceSplitState extends State<WorkspaceSplit>
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, box) {
-        const handle = 22.0;
+        // Görünen kısım ince; dokunma alanı parmağa yetecek kadar.
+        const handle = 32.0;
         final usable = box.maxHeight - handle;
         // Viewer en az bu yükseklikte kurulur, gerisi kırpılır: 1 px'e inince
         // kadraj ve en-boy oranı bozuluyor, yeniden açılınca model kayıyordu.

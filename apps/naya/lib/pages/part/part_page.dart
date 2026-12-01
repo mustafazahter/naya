@@ -225,8 +225,12 @@ class _LayoutState extends State<_Layout> {
   @override
   void didUpdateWidget(_Layout old) {
     super.didUpdateWidget(old);
-    if (old.sections.length != widget.sections.length) {
-      _keys = _keysFor(widget.sections.length);
+    // Var olan anahtarlar korunur (bölümlerin durumu kaybolmasın).
+    final n = widget.sections.length;
+    if (_keys.length < n) {
+      _keys = [..._keys, ..._keysFor(n - _keys.length)];
+    } else if (_keys.length > n) {
+      _keys = _keys.sublist(0, n);
     }
   }
 
