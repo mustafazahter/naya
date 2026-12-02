@@ -101,6 +101,10 @@ class ModelFrameController {
     'left': insets.left,
   });
 
+  /// Uygulamanın teması; viewer X-ışınının rengini zemine göre seçer.
+  void theme({required bool dark}) =>
+      _send?.call({'type': 'theme', 'dark': dark});
+
   void focus(String part) => _send?.call({'type': 'focus', 'part': part});
 
   /// Yalnız [part] görünür; null bütün modeli geri getirir.

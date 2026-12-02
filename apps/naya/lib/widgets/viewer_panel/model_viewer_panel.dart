@@ -112,11 +112,18 @@ class _ModelViewerPanelState extends State<ModelViewerPanel> {
   final _buttonsKey = GlobalKey();
   final _bottomRowKey = GlobalKey();
   EdgeInsets? _sentInsets;
+  bool? _sentDark;
 
   /// Üst çubuk, sağdaki düğmeler ve alt satırın modelin hangi kenarlarını
   /// kapladığını viewer'a bildirir. Değişmediyse yeniden göndermez.
   void _reportInsets() {
     if (!mounted || !_ready) return;
+    // Tema da burada gider: değişince viewer X-ışınının rengini uyarlar.
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    if (dark != _sentDark) {
+      _sentDark = dark;
+      _controller.theme(dark: dark);
+    }
     final panel = context.findRenderObject() as RenderBox?;
     if (panel == null || !panel.hasSize) return;
     Rect? rectOf(GlobalKey key) {
@@ -189,6 +196,7 @@ class _ModelViewerPanelState extends State<ModelViewerPanel> {
                 // komutlardan (ayırma, tarama) önce gitsin ki ilk kadraj
                 // boşlukları hesaba katsın.
                 _sentInsets = null;
+                _sentDark = null;
                 _reportInsets();
                 _controller.markReady();
               },

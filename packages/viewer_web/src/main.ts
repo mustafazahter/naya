@@ -120,6 +120,9 @@ window.addEventListener("message", (e: MessageEvent<ViewerCommand>) => {
     case "insets":
       viewer.setInsets(command);
       break;
+    case "theme":
+      viewer.setTheme(command.dark);
+      break;
     case "isolate":
       void viewer.isolate(command.part);
       break;
@@ -129,7 +132,7 @@ window.addEventListener("message", (e: MessageEvent<ViewerCommand>) => {
       break;
   }
   // Komut yerine gelmese de (bulunamayan parça) uygulama gerçek durumu görsün.
-  if (command && command.type !== "insets" && command.type !== "load") viewer.emitState(true);
+  if (command && command.type !== "insets" && command.type !== "theme" && command.type !== "load") viewer.emitState(true);
 });
 
 // Geliştirirken tarayıcı konsolundan denemek için.
