@@ -17,6 +17,7 @@ import '../../shared/ui/theme.dart';
 import '../../shared/ui/tokens.dart';
 import '../../widgets/chat_panel/chat_panel.dart';
 import '../../widgets/part_sheet/part_sheet.dart';
+import '../../widgets/viewer_panel/book_panel.dart';
 import '../../widgets/viewer_panel/model_frame.dart';
 import '../../widgets/viewer_panel/model_frame_controller.dart';
 import '../../widgets/viewer_panel/model_viewer_panel.dart';
@@ -589,7 +590,15 @@ class _WorkspacePageState extends ConsumerState<WorkspacePage> {
 
     final Widget viewer;
     final modelPath = product.modelPath;
-    if (isModelFrameSupported && modelPath != null) {
+    if (product.showsBook) {
+      // Gerçek modeli ve arızası olmayan içe aktarma: modelin yerinde kitap.
+      viewer = BookPanel(
+        productId: product.id,
+        title: product.title,
+        onOpenModule: widget.onOpenModule,
+        onBack: _leave,
+      );
+    } else if (isModelFrameSupported && modelPath != null) {
       // Model ve montaj ağacı sunucudan; viewer'ın kendisi uygulamada gömülü.
       // Android'de model cihazdaki önbellekten (yerel sunucu); oturum
       // token'ı gerekiyorsa indirirken uygulama ekler, WebView'e gitmez.
@@ -647,6 +656,7 @@ class _WorkspacePageState extends ConsumerState<WorkspacePage> {
         onRetry: () => ref.invalidate(productContentProvider(product.id)),
       ),
       _ => ChatPanel(
+        intro: product.showsBook ? _bookIntro : null,
         suggestions: [
           for (final s in data?.symptoms.take(4) ?? const <Never>[]) s.text,
         ],
@@ -714,6 +724,11 @@ class _WorkspacePageState extends ConsumerState<WorkspacePage> {
     );
   }
 }
+
+/// Kitap gösterilirken sohbetin ilk metni: tarayacak model yok.
+const _bookIntro =
+    'Sorunu ya da aradığını yaz; ilgili parçaları ve veri modüllerini '
+    'bulup gösteririm. Kitaptaki bir bölüme dokunursan o modül açılır.';
 
 /// Sağ sütunda sohbet ile parça kartı arasındaki geçiş. Sohbet hep
 /// kurulu kalır (yazılan mesaj, kaydırma yeri kaybolmaz); kart açılınca

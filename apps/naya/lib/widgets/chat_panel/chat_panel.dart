@@ -67,6 +67,7 @@ class ChatPanel extends StatelessWidget {
     this.productId,
     this.canSend = true,
     this.suggestions = const [],
+    this.intro,
   });
 
   final List<ChatTurn> turns;
@@ -94,6 +95,10 @@ class ChatPanel extends StatelessWidget {
 
   /// Verilirse önerilen DM sohbette açılmış haliyle görünür.
   final String? productId;
+
+  /// Sohbet boşken ilk metin; verilmezse model taramasını anlatan metin.
+  final String? intro;
+
   final List<String> suggestions;
 
   bool get _busy =>
@@ -114,7 +119,7 @@ class ChatPanel extends StatelessWidget {
     final children = <Widget>[
       if (turns.isEmpty && !diagnosing)
         topic == null
-            ? _Intro(suggestions: suggestions, onSend: onSend)
+            ? _Intro(suggestions: suggestions, onSend: onSend, text: intro)
             : _PartIntro(
                 part: topic,
                 suggestions: _partQuestions,
@@ -639,9 +644,10 @@ class _PartIntro extends StatelessWidget {
 
 /// Sohbet boşken: ne yapılabileceği ve ürünün kayıtlı belirtileri.
 class _Intro extends StatelessWidget {
-  const _Intro({required this.suggestions, required this.onSend});
+  const _Intro({required this.suggestions, required this.onSend, this.text});
 
   final List<String> suggestions;
+  final String? text;
   final ValueChanged<String> onSend;
 
   @override
@@ -652,8 +658,10 @@ class _Intro extends StatelessWidget {
         Text('Ne sorun var?', style: context.text.title),
         const SizedBox(height: NayaSpace.sm),
         Text(
-          'Belirtiyi yaz; olası parçaları modelde tarayıp en olasısını '
-          'gösteririm. Parçaya dokunursan kartı ve tamir adımları açılır.',
+          text ??
+              'Belirtiyi yaz; olası parçaları modelde tarayıp en olasısını '
+                  'gösteririm. Parçaya dokunursan kartı ve tamir adımları '
+                  'açılır.',
           style: context.text.body,
         ),
         if (suggestions.isNotEmpty) ...[

@@ -77,9 +77,10 @@ class Product {
   /// ağacından üretilmiş şematik kutular; gerçek geometri yok.
   final bool isImported;
 
-  /// Kitap (belge) görünümünde açılır mı? İçe aktarılan pakette arıza da
-  /// yoksa şematik model ve teşhis bir şey anlatmaz; içerik okunur.
-  bool get opensAsBook => isImported && faultCount == 0;
+  /// Çalışma alanında 3D model yerine kitap mı gösterilir? İçe aktarılan
+  /// pakette arıza da yoksa şematik kutular bir şey anlatmaz; içerik okunur.
+  /// Sohbet yine yanında.
+  bool get showsBook => isImported && faultCount == 0;
 
   /// `.naya` içindeki 3D model (`model/product.glb`); modeli yoksa null.
   final String? modelPath;

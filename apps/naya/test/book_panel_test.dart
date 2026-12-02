@@ -1,11 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:naya/app/router.dart';
 import 'package:naya/entities/product/product.dart';
 import 'package:naya/entities/product/product_content.dart';
-import 'package:naya/pages/book/book_page.dart';
 import 'package:naya/shared/ui/theme.dart';
+import 'package:naya/widgets/viewer_panel/book_panel.dart';
 import 'package:naya_format/naya_format.dart';
 import 'package:naya_s1000d/naya_s1000d.dart';
 
@@ -44,20 +43,18 @@ Product _product({String? kind, int faults = 0}) => Product.fromJson({
 void main() {
   NayaFonts.useGoogleFonts = false;
 
-  group('ürün nerede açılır', () {
-    test('arızasız içe aktarma kitapta', () {
-      expect(_product(kind: 'imported').opensAsBook, isTrue);
-      expect(AppRoutes.open(_product(kind: 'imported')), '/kitap/p');
+  group('modelin yerinde kitap', () {
+    test('arızasız içe aktarmada kitap', () {
+      expect(_product(kind: 'imported').showsBook, isTrue);
     });
 
-    test('arızalı içe aktarma çalışma alanında', () {
-      expect(_product(kind: 'imported', faults: 2).opensAsBook, isFalse);
+    test('arızalı içe aktarmada model', () {
+      expect(_product(kind: 'imported', faults: 2).showsBook, isFalse);
     });
 
-    test('şablon ve eski sunucu çalışma alanında', () {
-      expect(_product(kind: 'template').opensAsBook, isFalse);
-      expect(_product().opensAsBook, isFalse);
-      expect(AppRoutes.open(_product()), '/urun/p');
+    test('şablonda ve eski sunucuda model', () {
+      expect(_product(kind: 'template').showsBook, isFalse);
+      expect(_product().showsBook, isFalse);
     });
   });
 
@@ -68,7 +65,6 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     final opened = <String>[];
-    var model = 0;
     final content = ProductContent(
       productId: 'p',
       parts: PartsFile(const []),
@@ -88,10 +84,12 @@ void main() {
         ],
         child: MaterialApp(
           theme: buildTheme(Brightness.dark),
-          home: BookPage(
-            productId: 'p',
-            onOpenModule: opened.add,
-            onOpenModel: () => model++,
+          home: Scaffold(
+            body: BookPanel(
+              productId: 'p',
+              title: 'Araç',
+              onOpenModule: opened.add,
+            ),
           ),
         ),
       ),
@@ -111,8 +109,6 @@ void main() {
 
     await tester.tap(find.text('Sistem 00'));
     expect(opened, [_dm1]);
-    await tester.tap(find.byTooltip('Şematik 3D modeli aç'));
-    expect(model, 1);
   });
 
   testWidgets('PM yoksa DM\'ler düz listelenir', (tester) async {
@@ -133,10 +129,12 @@ void main() {
         ],
         child: MaterialApp(
           theme: buildTheme(Brightness.dark),
-          home: BookPage(
-            productId: 'p',
-            onOpenModule: (_) {},
-            onOpenModel: () {},
+          home: Scaffold(
+            body: BookPanel(
+              productId: 'p',
+              title: 'Araç',
+              onOpenModule: (_) {},
+            ),
           ),
         ),
       ),

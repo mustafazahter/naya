@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import 'package:naya/app/app.dart';
 import 'package:naya/app/router.dart';
 import 'package:naya/entities/product/product.dart';
+import 'package:naya/entities/product/product_content.dart';
 import 'package:naya/entities/product/product_library.dart';
 import 'package:naya/pages/workspace/workspace_page.dart';
 import 'package:naya/shared/api/api_client.dart';
@@ -14,6 +15,9 @@ import 'package:naya/shared/ui/components.dart';
 import 'package:naya/shared/ui/theme.dart';
 import 'package:naya/shared/ui/tokens.dart';
 import 'package:naya/shared/utils/turkish_text.dart';
+import 'package:naya/widgets/chat_panel/chat_panel.dart';
+import 'package:naya/widgets/viewer_panel/book_panel.dart';
+import 'package:naya_format/naya_format.dart';
 
 import 'fake_api.dart';
 
@@ -127,6 +131,51 @@ void main() {
       expect(router.state.uri.path, '/urun/araba');
       await tester.pumpWidget(const SizedBox());
     });
+
+    testWidgets(
+      'arızasız içe aktarmada modelin yerinde kitap, yanında sohbet',
+      (tester) async {
+        useTallScreen(tester);
+        const imported = Product(
+          id: 'arac',
+          title: 'Araç belgeleri',
+          subtitle: '',
+          category: ProductCategory.car,
+          partCount: 3,
+          faultCount: 0,
+          moduleCount: 1,
+          isTemplate: false,
+          isImported: true,
+        );
+        await pumpApp(
+          tester,
+          location: '/urun/arac',
+          overrides: [
+            productLibraryProvider.overrideWith(
+              (ref) =>
+                  const ProductLibrary(templates: [], userFiles: [imported]),
+            ),
+            productContentProvider.overrideWith(
+              (ref, id) => ProductContent(
+                productId: id,
+                parts: PartsFile(const []),
+                entryNames: const ['csdb/DMC-X-A-00-00-00-00A-040A-D.XML'],
+              ),
+            ),
+            publicationProvider.overrideWith((ref, id) => null),
+          ],
+        );
+        await tester.pump(const Duration(milliseconds: 600));
+        expect(find.byType(WorkspacePage), findsOneWidget);
+        expect(find.byType(BookPanel), findsOneWidget);
+        expect(find.byType(ChatPanel), findsOneWidget);
+        expect(
+          find.textContaining('ilgili parçaları ve veri modüllerini'),
+          findsOneWidget,
+        );
+        await tester.pumpWidget(const SizedBox());
+      },
+    );
 
     testWidgets('adresten doğrudan açılıp geri dönülür', (tester) async {
       useTallScreen(tester);
