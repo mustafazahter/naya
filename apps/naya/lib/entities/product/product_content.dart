@@ -16,6 +16,7 @@ class ProductContent {
     required this.parts,
     this.faults,
     this.version,
+    this.publication,
     Iterable<String> entryNames = const [],
   }) {
     // Sıralı gezilince aynı DM'in sonraki sayısı (`_002-00`) sonra gelir
@@ -70,6 +71,12 @@ class ProductContent {
 
   /// Ürünün sürümü ([Product.version]); kayıt adresleri bununla kurulur.
   final String? version;
+
+  /// Yayının giriş PM'i (`csdb/PMC-...XML`); manifestte yoksa null.
+  final String? publication;
+
+  /// Dosyadaki bütün DM kodları (`DMC-...`), sıralı.
+  List<String> get dmCodes => _dmPaths.keys.toList()..sort();
 
   /// `.naya` içindeki bir kaydın sunucudaki yolu, sürümüyle.
   String entryPath(String path) =>
@@ -349,7 +356,9 @@ final productContentProvider = FutureProvider.family<ProductContent, String>((
   ).wait;
   final integrity = manifest['integrity'];
   final files = integrity is Map ? integrity['files'] : null;
+  final s1000d = manifest['s1000d'];
   return ProductContent(
+    publication: s1000d is Map ? s1000d['entry'] as String? : null,
     productId: productId,
     parts: PartsFile.fromJson(parts),
     faults: faults == null ? null : FaultsFile.fromJson(faults),
@@ -388,3 +397,27 @@ Future<Map<String, Object?>?> _optional(
     rethrow;
   }
 }
+
+/// Ürünün yayını (PM): kitabın içindekiler. PM yoksa ya da okunamazsa null;
+/// kitap sayfası o zaman DM'leri düz liste gösterir.
+final publicationProvider = FutureProvider.family<PublicationModule?, String>((
+  ref,
+  productId,
+) async {
+  final content = await ref.watch(productContentProvider(productId).future);
+  final path = content.publication;
+  if (path == null) return null;
+  try {
+    final xml = await ref
+        .watch(apiClientProvider)
+        .getText(content.entryPath(path));
+    return PublicationModule.parse(xml, file: path);
+  } on S1000dException {
+    return null;
+  } on ApiException catch (e) {
+    // Manifestteki PM dosyada yoksa kitap DM'leri düz listeler; ağ hatası
+    // ise sayfa "Yeniden dene" gösterir.
+    if (e.isNotFound) return null;
+    rethrow;
+  }
+}, retry: (_, _) => null);

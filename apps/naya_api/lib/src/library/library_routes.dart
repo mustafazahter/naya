@@ -170,6 +170,9 @@ class LibraryRoutes {
       'subtitle': item.subtitle,
       'category': item.category,
       'isTemplate': item.templateKey != null,
+      // `template`, `imported` ya da `user`: içe aktarılan pakette gerçek
+      // 3D model yok, uygulama onu farklı açabilir.
+      'kind': manifest['kind'],
       'partCount': item.partCount,
       'faultCount': item.faultCount,
       'moduleCount': item.moduleCount,
