@@ -501,10 +501,13 @@ class _StepTile extends StatelessWidget {
 
 /// Bir bloğu çizer; iç adımlar (2.1, 2.2) burada küçük numarayla.
 class _Block extends StatelessWidget {
-  const _Block(this.block, {required this.ctx});
+  const _Block(this.block, {required this.ctx, this.last = false});
 
   final DmBlock block;
   final _ReaderContext ctx;
+
+  /// Grubun son bloğu: alttaki boşluğu grup kendisi verir.
+  final bool last;
 
   @override
   Widget build(BuildContext context) {
@@ -580,6 +583,49 @@ class _Block extends StatelessWidget {
           ),
         ],
       ),
+      DmDefinitionList(:final items) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (final item in items)
+            Padding(
+              padding: const EdgeInsets.only(bottom: NayaSpace.md),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SelectableText(
+                    item.term.text,
+                    style: context.text.mono.copyWith(
+                      fontSize: 13,
+                      color: c.text,
+                      fontWeight: FontWeight.w600,
+                      fontFeatures: _literal,
+                    ),
+                  ),
+                  const SizedBox(height: NayaSpace.xs),
+                  // Açıklama terimin altında, içeriden başlar.
+                  Padding(
+                    padding: const EdgeInsets.only(left: NayaSpace.lg),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        for (final (i, b) in item.blocks.indexed)
+                          // Son bloğun alt boşluğu öğeler arası boşlukla
+                          // üst üste binmesin.
+                          _Block(
+                            b,
+                            ctx: ctx,
+                            last: i == item.blocks.length - 1,
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
+      DmVerbatim(:final text) => _CodeBlock(text),
+      final DmTable table => _TableView(table),
       final DmCatalog catalog => _CatalogTable(catalog),
       // Arıza bulma blokları _IsolationFlow'da çiziliyor.
       DmIsolation() ||
@@ -587,8 +633,139 @@ class _Block extends StatelessWidget {
       DmIsolationEnd() => const SizedBox.shrink(),
     };
     return Padding(
-      padding: const EdgeInsets.only(bottom: NayaSpace.md),
+      padding: EdgeInsets.only(bottom: last ? 0 : NayaSpace.md),
       child: child,
+    );
+  }
+}
+
+/// Kod ve komut harfi harfine görünsün: eş aralıklı fontun bitişik
+/// harfleri `--` ikilisini tek çizgi, `->` ikilisini ok gibi çizer.
+const _literal = [FontFeature.disable('liga'), FontFeature.disable('calt')];
+
+/// Komut ve kod: eş aralıklı yazı, satırlar korunur, uzun satır kayar.
+class _CodeBlock extends StatelessWidget {
+  const _CodeBlock(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    return Container(
+      width: double.infinity,
+      decoration: BoxDecoration(
+        color: c.surfaceRaised,
+        borderRadius: const BorderRadius.all(NayaRadius.sm),
+        border: Border.all(color: c.line),
+      ),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(
+          horizontal: NayaSpace.md,
+          vertical: NayaSpace.sm,
+        ),
+        child: SelectableText(
+          text,
+          style: context.text.mono.copyWith(
+            fontSize: 13,
+            color: c.text,
+            height: 1.5,
+            fontFeatures: _literal,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// S1000D tablosu. Sütunlar ekrana sığmazsa tablo yana kayar.
+class _TableView extends StatelessWidget {
+  const _TableView(this.table);
+
+  final DmTable table;
+
+  /// Bir sütunun daralabileceği en küçük genişlik.
+  static const _minColumn = 120.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final columns = [
+      ...table.head,
+      ...table.rows,
+    ].fold<int>(0, (n, row) => row.length > n ? row.length : n);
+    if (columns == 0) return const SizedBox.shrink();
+    // Eksik hücreli satırlar boş hücreyle tamamlanır; Table eşit ister.
+    List<String> filled(List<String> row) => [
+      ...row,
+      for (var i = row.length; i < columns; i++) '',
+    ];
+    TableRow row(List<String> cells, {required bool head}) => TableRow(
+      decoration: head
+          ? BoxDecoration(
+              color: c.surfaceRaised,
+              border: Border(bottom: BorderSide(color: c.lineStrong)),
+            )
+          : BoxDecoration(
+              border: Border(bottom: BorderSide(color: c.line)),
+            ),
+      children: [
+        for (final cell in filled(cells))
+          Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: NayaSpace.md,
+              vertical: NayaSpace.sm,
+            ),
+            child: Text(
+              cell,
+              style: head
+                  ? context.text.body.copyWith(
+                      color: c.text,
+                      fontWeight: FontWeight.w600,
+                    )
+                  : context.text.body.copyWith(color: c.textSecondary),
+            ),
+          ),
+      ],
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (table.title.isNotEmpty) ...[
+          Text(
+            table.title,
+            style: context.text.body.copyWith(
+              color: c.text,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: NayaSpace.sm),
+        ],
+        Panel(
+          padding: EdgeInsets.zero,
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final width = constraints.maxWidth < columns * _minColumn
+                  ? columns * _minColumn
+                  : constraints.maxWidth;
+              return SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: SizedBox(
+                  width: width,
+                  child: Table(
+                    defaultColumnWidth: const FlexColumnWidth(),
+                    children: [
+                      for (final r in table.head) row(r, head: true),
+                      for (final r in table.rows) row(r, head: false),
+                    ],
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      ],
     );
   }
 }

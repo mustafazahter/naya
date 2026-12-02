@@ -287,9 +287,10 @@ void main() {
 
     test('tanınmayan eleman metniyle paragraf olur', () {
       final doc = _parse(
-        '<description><levelledPara><table><tgroup><tbody><row>'
-        '<entry>Lastik basıncı</entry><entry>3 bar</entry>'
-        '</row></tbody></tgroup></table></levelledPara></description>',
+        '<description><levelledPara><captionGroup><captionRow>'
+        '<captionEntry>Lastik basıncı</captionEntry>'
+        '<captionEntry>3 bar</captionEntry>'
+        '</captionRow></captionGroup></levelledPara></description>',
       );
       final section = doc.blocks.single as DmSection;
       expect(
@@ -357,6 +358,103 @@ void main() {
       }
     }
   });
+
+  group('tanım listesi, kod ve tablo', () {
+    final doc = _parse('''
+<description>
+  <levelledPara><title>Kullanım</title>
+    <para><verbatimText verbatimStyle="vs24">arac [secenekler] &lt;dosya&gt;</verbatimText></para>
+  </levelledPara>
+  <levelledPara><title>Seçenekler</title>
+    <para>Seçenekler şunlar:<definitionList>
+      <definitionListItem><listItemTerm>-a, --all</listItemTerm>
+        <listItemDefinition><para>Hepsini dener.</para></listItemDefinition>
+      </definitionListItem>
+      <definitionListItem><listItemTerm>-c &lt;komut&gt;</listItemTerm>
+        <listItemDefinition><para>Komut "<verbatimText>-s x</verbatimText>" biçiminde verilir.</para>
+          <para><randomList><listItem><para>Birinci</para></listItem></randomList></para>
+        </listItemDefinition>
+      </definitionListItem>
+    </definitionList>Sonra devam edilir.</para>
+  </levelledPara>
+  <levelledPara><title>Örnek</title>
+    <para><verbatimText verbatimStyle="vs11">
+      &lt;dmodule&gt;
+        &lt;content/&gt;
+      &lt;/dmodule&gt;
+    </verbatimText></para>
+    <table><title>Değerler</title><tgroup cols="2">
+      <thead><row><entry><para>Ad</para></entry><entry><para>Anlam</para></entry></row></thead>
+      <tbody>
+        <row><entry><para><verbatimText>act</verbatimText></para></entry><entry><para>ACT kodu</para></entry></row>
+        <row><entry><para>tek</para></entry></row>
+      </tbody>
+    </tgroup></table>
+  </levelledPara>
+</description>''');
+    List<DmBlock> section(int i) => (doc.blocks[i] as DmSection).blocks;
+
+    test('tek başına kod satırı ayrı blok olur', () {
+      final code = section(0).single as DmVerbatim;
+      expect(code.text, 'arac [secenekler] <dosya>');
+    });
+
+    test('tanım listesi terim ve açıklama olarak okunur, sıra korunur', () {
+      final blocks = section(1);
+      expect(blocks, hasLength(3));
+      expect((blocks[0] as DmParagraph).text.text, 'Seçenekler şunlar:');
+      final list = blocks[1] as DmDefinitionList;
+      expect(list.items.map((i) => i.term.text), ['-a, --all', '-c <komut>']);
+      expect(
+        (list.items[0].blocks.single as DmParagraph).text.text,
+        'Hepsini dener.',
+      );
+      // Cümle içindeki kısa kod metinle birlikte, tırnağına yapışık kalır.
+      expect(
+        (list.items[1].blocks.first as DmParagraph).text.text,
+        'Komut "-s x" biçiminde verilir.',
+      );
+      expect(list.items[1].blocks.last, isA<DmList>());
+      expect((blocks[2] as DmParagraph).text.text, 'Sonra devam edilir.');
+    });
+
+    test('çok satırlı kodun girintisi korunur', () {
+      final code = section(2).first as DmVerbatim;
+      expect(code.text, '<dmodule>\n  <content/>\n</dmodule>');
+    });
+
+    test('yanında vurgulu metin olan kod cümlede kalır', () {
+      final doc = _parse(
+        '<description><levelledPara><para><emphasis>Örnek:</emphasis> '
+        '<verbatimText>arac -a</verbatimText></para></levelledPara>'
+        '</description>',
+      );
+      final para = (doc.blocks.single as DmSection).blocks.single;
+      expect((para as DmParagraph).text.text, 'Örnek: arac -a');
+    });
+
+    test('satırı olmayan tablonun metni paragraf olur', () {
+      final doc = _parse(
+        '<description><levelledPara><table><title>Boş</title>'
+        '<graphic infoEntityIdent="ICN-1"/></table></levelledPara>'
+        '</description>',
+      );
+      final block = (doc.blocks.single as DmSection).blocks.single;
+      expect((block as DmParagraph).text.text, 'Boş');
+    });
+
+    test('tablo başlık ve satırlarıyla okunur', () {
+      final table = section(2).last as DmTable;
+      expect(table.title, 'Değerler');
+      expect(table.head, [
+        ['Ad', 'Anlam'],
+      ]);
+      expect(table.rows, [
+        ['act', 'ACT kodu'],
+        ['tek'],
+      ]);
+    });
+  });
 }
 
 Iterable<String> _words(String text) => RegExp(
@@ -378,6 +476,18 @@ String _flatten(DmDocument doc) {
           buffer.write(' $title');
         case DmList(:final items):
           buffer.write(' ${items.join(' ')}');
+        case DmDefinitionList(:final items):
+          for (final i in items) {
+            buffer.write(' ${i.term}');
+            blocks(i.blocks);
+          }
+        case DmVerbatim(:final text):
+          buffer.write(' $text');
+        case DmTable(:final title, :final head, :final rows):
+          buffer.write(' $title');
+          for (final row in [...head, ...rows]) {
+            buffer.write(' ${row.join(' ')}');
+          }
         case DmSection(:final title, blocks: final inner):
           buffer.write(' $title');
           blocks(inner);
