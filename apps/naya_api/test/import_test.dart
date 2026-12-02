@@ -52,6 +52,7 @@ void main() {
     final item = body['item']! as Map<String, Object?>;
     expect(item['isTemplate'], false);
     expect(item['hasModel'], true);
+    expect(item['kind'], 'imported');
     expect(item['moduleCount'], 97);
     expect(item['partCount'], report['parts']);
 

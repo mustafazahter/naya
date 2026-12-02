@@ -27,6 +27,7 @@ class Product {
     required this.moduleCount,
     this.key,
     this.isTemplate = true,
+    this.isImported = false,
     this.modelPath,
     this.credits = const [],
     this.version,
@@ -46,6 +47,7 @@ class Product {
       faultCount: (json['faultCount'] as num?)?.toInt() ?? 0,
       moduleCount: (json['moduleCount'] as num?)?.toInt() ?? 0,
       isTemplate: json['isTemplate'] == true,
+      isImported: json['kind'] == 'imported',
       modelPath: hasModel && model is Map ? model['main'] as String? : null,
       version: json['version'] as String?,
       credits: [
@@ -70,6 +72,14 @@ class Product {
   /// S1000D veri modülü (DM) sayısı.
   final int moduleCount;
   final bool isTemplate;
+
+  /// Dışarıdan zip olarak içe aktarılmış S1000D paketi. Modeli sistem
+  /// ağacından üretilmiş şematik kutular; gerçek geometri yok.
+  final bool isImported;
+
+  /// Kitap (belge) görünümünde açılır mı? İçe aktarılan pakette arıza da
+  /// yoksa şematik model ve teşhis bir şey anlatmaz; içerik okunur.
+  bool get opensAsBook => isImported && faultCount == 0;
 
   /// `.naya` içindeki 3D model (`model/product.glb`); modeli yoksa null.
   final String? modelPath;
