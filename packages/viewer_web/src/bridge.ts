@@ -18,6 +18,8 @@ export type ViewerCommand =
   | { type: "xray"; enabled: boolean }
   /** Uygulamanın modelin üstüne çizdiği düğmelerin kapladığı kenarlar (CSS px). */
   | { type: "insets"; top: number; right: number; bottom: number; left: number }
+  /** Uygulamanın teması: X-ışınının hayalet rengi zemine göre seçilir. */
+  | { type: "theme"; dark: boolean }
   | { type: "reset" };
 
 export type ViewerEvent =

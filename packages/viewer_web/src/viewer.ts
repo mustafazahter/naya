@@ -75,23 +75,21 @@ const SCAN_AFTERGLOW = 0.8;
 const SCAN_SECONDS = 3.4;
 
 /**
- * Açılış: açılıp birleşme. Model önce parçalarına ayrılmış hâlde ve CAD
- * görünümünde belirir; kısa bir duraksamadan sonra ayırma tersine oynar:
- * bütün parçalar ayırmanın ortak zaman çizgisinde geri döner, yani
- * birbirine göre sıraları ve yolları ayırmadakiyle aynı (içten geçme yok).
- * Yerine oturan parça kendi malzemesine geçip bir an parlar; kamera ayrık
- * kadrajdan toplu kadraja süzülür.
+ * Açılış: parçalar merkezden dışa sırayla uçarak yerine gelir. Kalkana
+ * kadar görünmez (hayalet ya da X-ışını görünümü yok); yolda enerjiyle
+ * parlar, oturunca söner. Kamera uzaktan ve yandan süzülerek son kadraja
+ * iner.
  */
-const INTRO_HOLD = 0.6; // ayrık hâlde bekleme (sn)
-const INTRO_ASSEMBLE = 2.0; // birleşmenin süresi (sn)
-const INTRO_PULSE = 0.12; // oturduktan sonra parlamanın süresi (zaman çizgisi kesri)
+const INTRO_FLIGHT = 1.15; // bir parçanın uçuşu (sn)
+const INTRO_STAGGER = 1.1; // ilk ve son parçanın kalkışı arası (sn)
+const INTRO_SPREAD = 1.9; // başlangıçta tam ayırmanın kaç katı uzakta
 
 interface Intro {
   start: number;
-  /** Parçanın ayırmada yola çıktığı an (0-1); birleşmede o anda oturur. */
-  lands: Map<Part, number>;
-  /** Kamera toplu kadraja doğru yola çıktı mı? */
-  settling: boolean;
+  /** Parçanın kalkış anı (sn). */
+  delays: Map<Part, number>;
+  /** Kısmın uçuşa başladığı yer (yerinden kayma, modelin eksenlerinde). */
+  from: Map<Piece, THREE.Vector3>;
   done: () => void;
 }
 
@@ -111,6 +109,7 @@ function pose(part: Part, value: number): void {
   for (const piece of part.pieces) place(piece, offsetAt(piece.stage, value, offset));
 }
 
+const easeOutExpo = (t: number) => (t >= 1 ? 1 : 1 - Math.pow(2, -10 * t));
 const easeInOutCubic = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 
 
@@ -186,20 +185,6 @@ function planOf(request: PlanRequest): Promise<Plan> {
  * Seçili parça dışındakiler bu "CAD" görünümüne geçer: açık gri, yarı saydam.
  * Böylece seçili parça yerini kaybetmeden öne çıkar.
  */
-/** Tarama sırasında modelin holografik görünümü: çelik mavisi, saydam. */
-function scanGhostMaterial(): THREE.MeshStandardMaterial {
-  return new THREE.MeshStandardMaterial({
-    color: 0x6fa3f0,
-    emissive: 0x24508f,
-    emissiveIntensity: 0.35,
-    metalness: 0,
-    roughness: 0.8,
-    transparent: true,
-    opacity: 0.16,
-    depthWrite: false,
-  });
-}
-
 function ghostMaterial(): THREE.MeshStandardMaterial {
   return new THREE.MeshStandardMaterial({
     color: 0xc4ccd6,
@@ -253,7 +238,6 @@ export class NayaViewer {
   /** Fareyle üstüne gelinen parçanın rengi: soluk, grimsi bir ışık. */
   private readonly hoverColor = new THREE.Color("#aeb6c2");
   private readonly ghost = ghostMaterial();
-  private readonly scanGhost = scanGhostMaterial();
   /** Ayrılmış hâl dahil sahnenin en büyük boyu; derinlik aralığı için. */
   private sceneSpan = 10;
   /** Açılıştaki kamera süzülmesinin numarası; bayat bitişi ayırt eder. */
@@ -340,7 +324,7 @@ export class NayaViewer {
     const parts = await this.collectParts(model);
     const scale = this.pendingScale;
     if (token !== this.loads) {
-      disposeModel(model, [this.ghost, this.scanGhost]);
+      disposeModel(model, [this.ghost]);
       return null;
     }
 
@@ -349,7 +333,7 @@ export class NayaViewer {
     this.finishScan();
     if (this.model) {
       this.scene.remove(this.model);
-      disposeModel(this.model, [this.ghost, this.scanGhost]);
+      disposeModel(this.model, [this.ghost]);
     }
     this.selected = null;
     this.setHovered(null);
@@ -381,19 +365,58 @@ export class NayaViewer {
     if (!this.model || this.parts.length === 0) return Promise.resolve();
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return Promise.resolve();
 
-    const lands = new Map<Part, number>();
+    const model = new THREE.Box3().setFromObject(this.model);
+    const center = model.getCenter(new THREE.Vector3());
+    const size = model.getSize(new THREE.Vector3());
+    const span = Math.max(size.x, size.y, size.z);
+
+    // Önce merkezdekiler (kadro), en son en dıştakiler (tekerlek parçaları).
+    const centers = new Map<Part, THREE.Vector3>();
     for (const part of this.parts) {
-      const starts = part.pieces.flatMap((p) => p.stage.moves.map((m) => m.start));
-      lands.set(part, starts.length ? Math.min(...starts) : 0);
+      centers.set(part, new THREE.Box3().setFromObject(part.node).getCenter(new THREE.Vector3()));
+    }
+    const order = [...this.parts].sort(
+      (a, b) => centers.get(a)!.distanceTo(center) - centers.get(b)!.distanceTo(center),
+    );
+    const delays = new Map<Part, number>();
+    order.forEach((part, i) =>
+      delays.set(part, order.length === 1 ? 0 : (i / (order.length - 1)) * INTRO_STAGGER),
+    );
+    // Ayırmada yerinden kıpırdamayan parça (kadro) yukarıdan iner.
+    const from = new Map<Piece, THREE.Vector3>();
+    for (const part of this.parts) {
+      for (const piece of part.pieces) {
+        const away = offsetAt(piece.stage, 1, new THREE.Vector3()).multiplyScalar(INTRO_SPREAD);
+        if (away.length() < span * 0.02) away.set(0, span * 0.22, 0);
+        from.set(piece, away);
+      }
     }
 
-    // Kamera ayrık modeli üç çeyrek açıdan ve biraz yandan görür.
-    const open = this.boxAt(1);
-    void this.controls.fitToBox(open, false, this.paddingFor(open));
-    void this.controls.rotateTo(-Math.PI / 5 - 0.45, Math.PI / 2.6 - 0.12, false);
+    // Son kadraj: toplu model, üç çeyrek açı. Kamera oraya uzaktan ve
+    // yandan süzülür.
+    void this.controls.fitToBox(model, false, { paddingTop: 0.15, paddingBottom: 0.15, paddingLeft: 0.15, paddingRight: 0.15 });
+    void this.controls.rotateTo(-Math.PI / 5, Math.PI / 2.6, false);
+    const distance = this.controls.distance;
+    // Yan profilden başlar, üç çeyreğe döner (uçtan bakınca model ince
+    // bir çubuk gibi görünüyordu).
+    void this.controls.rotateTo(-Math.PI / 5 + 0.95, Math.PI / 2.6 - 0.12, false);
+    void this.controls.dollyTo(distance * 1.6, false);
+    const token = ++this.settleToken;
+    this.controls.smoothTime = 0.95;
+    void Promise.all([
+      this.controls.rotateTo(-Math.PI / 5, Math.PI / 2.6, true),
+      this.controls.dollyTo(distance, true),
+    ]).then(() => {
+      if (token === this.settleToken) this.controls.smoothTime = 0.35;
+    });
 
     return new Promise((done) => {
-      this.intro = { start: this.clock.elapsedTime, lands, settling: false, done };
+      this.intro = {
+        start: this.clock.elapsedTime,
+        delays,
+        from,
+        done,
+      };
       this.stepIntro();
     });
   }
@@ -416,6 +439,16 @@ export class NayaViewer {
 
   /** Uygulamanın tuvalin üstüne çizdiği düğme ve yazıların kapladığı kenarlar (CSS px). */
   private insets = { top: 0, right: 0, bottom: 0, left: 0 };
+
+  /**
+   * Zemine göre hayalet görünüm: koyu zeminde açık gri, açık zeminde koyu
+   * arduvaz ve daha yoğun. Açık gri hayalet açık zeminde neredeyse hiç
+   * görünmüyordu.
+   */
+  setTheme(dark: boolean): void {
+    this.ghost.color.set(dark ? 0xc4ccd6 : 0x4b5768);
+    this.ghost.opacity = dark ? 0.07 : 0.15;
+  }
 
   setInsets(insets: { top: number; right: number; bottom: number; left: number }): void {
     const px = (v: number) => (Number.isFinite(v) ? Math.max(0, v) : 0);
@@ -569,8 +602,8 @@ export class NayaViewer {
         done,
       };
     });
-    // Tarama sürerken X-ışını ve vurgu kapalı; malzemeleri bant yönetir
-    // (holografik model, bandın değdiği parça bir an katılaşır).
+    // Tarama sürerken X-ışını ve vurgu kapalı: model katı, bandın değdiği
+    // parça parlar.
     this.refreshMaterials();
     this.stepScan(0);
     return scanning;
@@ -682,60 +715,39 @@ export class NayaViewer {
   private stepIntro(): void {
     const intro = this.intro!;
     const elapsed = this.clock.elapsedTime - intro.start;
-    if (!intro.settling && elapsed >= INTRO_HOLD) this.beginSettle(intro);
-    // Ayırmanın değeri 1'den 0'a; yumuşak başlar, yumuşak durur.
-    const t = THREE.MathUtils.clamp((elapsed - INTRO_HOLD) / INTRO_ASSEMBLE, 0, 1);
-    const value = 1 - easeInOutCubic(t);
+    const away = new THREE.Vector3();
+    let landed = 0;
+
     for (const part of this.parts) {
-      pose(part, value);
-      const land = intro.lands.get(part)!;
-      const solid = value <= land + 1e-4;
+      const t = (elapsed - intro.delays.get(part)!) / INTRO_FLIGHT;
+      // Kalkmadan önce görünmez.
+      part.node.visible = t > 0;
+      const flight = THREE.MathUtils.clamp(t, 0, 1);
+      if (flight >= 1) landed++;
+      const left = 1 - easeOutExpo(flight);
+      for (const piece of part.pieces) place(piece, away.copy(intro.from.get(piece)!).multiplyScalar(left));
       for (const { mesh, normal } of part.meshes) {
-        mesh.material = solid ? normal : this.ghost;
-        mesh.castShadow = solid;
+        mesh.material = normal;
+        mesh.castShadow = flight > 0.5;
       }
-      // Oturunca kısa bir parlama, sonra söner.
-      const since = (land - value) / INTRO_PULSE;
-      part.glow.strength.value = solid && since < 1 ? 0.5 * (1 - Math.max(0, since)) : 0;
+      // Yolda parlar, oturunca söner.
+      part.glow.strength.value = 0.7 * (1 - THREE.MathUtils.smoothstep(flight, 0.25, 0.95));
     }
-    if (t >= 1) this.finishIntro();
-  }
-
-  /** Kamera toplu kadraja yola çıkar; bayat bir uçuş süresini geri almasın. */
-  private beginSettle(intro: Intro): void {
-    intro.settling = true;
-    const token = ++this.settleToken;
-    this.controls.smoothTime = 1.1;
-    void this.settleCamera().then(() => {
-      if (token === this.settleToken) this.controls.smoothTime = 0.35;
-    });
-  }
-
-  /** Açılışın sonunda kamera toplu modelin kadrajına süzülür. */
-  private async settleCamera(): Promise<void> {
-    if (!this.model) return;
-    const box = this.boxAt(0);
-    await Promise.all([
-      this.controls.fitToBox(box, true, { paddingTop: 0.15, paddingBottom: 0.15, paddingLeft: 0.15, paddingRight: 0.15 }),
-      this.controls.rotateTo(-Math.PI / 5, Math.PI / 2.6, true),
-    ]);
+    if (landed === this.parts.length) this.finishIntro();
   }
 
   /**
    * Süren açılışı hemen bitirir: parçalar yerinde, malzemeler normal.
    * Kullanıcı açılış sürerken bir şey yaparsa (dokunma, X-ışını, ayırma)
-   * açılış onu ezmesin diye her komut önce bunu çağırır.
+   * açılış onu ezmesin diye her komut önce bunu çağırır. Kamera son
+   * kadraja yolda; kesen komut kendi hareketini normal hızda yapsın.
    */
   private finishIntro(): void {
     const intro = this.intro;
     if (!intro) return;
     this.intro = null;
-    // Açılış kamera yola çıkmadan kesildiyse (erken dokunuş, tarama) kamera
-    // ayrık kadrajda kalmasın; kesen komut kendi hareketini yapacaksa onu
-    // normal hızda yapsın.
     this.settleToken++;
     this.controls.smoothTime = 0.35;
-    if (!intro.settling) void this.settleCamera();
     for (const part of this.parts) pose(part, this.explodeValue);
     this.refreshMaterials();
     intro.done();
@@ -762,14 +774,16 @@ export class NayaViewer {
       if (Math.abs(d) < 1) scan.hits.set(part, now);
       const hit = scan.hits.get(part);
       const after = hit === undefined ? 0 : Math.exp(-(now - hit) / SCAN_AFTERGLOW);
-      const pulse = Math.exp(-d * d) * (0.7 + 1.1 * weight);
-      const sweep = Math.max(pulse, after * (0.35 + 0.8 * weight));
+      // Model katı kaldığı için parlama güçlü olmalı; yoksa sarı, gri
+      // yüzeylerde fark edilmiyor.
+      const pulse = Math.exp(-d * d) * (1.5 + 1.5 * weight);
+      const sweep = Math.max(pulse, after * (0.7 + 1.0 * weight));
       part.glow.strength.value = sweep * (1 - settle) + settle * restingGlow(weight);
-      // Bandın değdiği ve olası parçalar katı; geri kalanı holografik.
-      const solid = sweep > 0.16 || settle * weight > 0.05;
+      // Model tarama boyunca katı kalır; bandın değdiği yer yalnız parlar.
+      // (Holografik görünüm X-ışını gibi duruyordu.)
       for (const { mesh, normal } of part.meshes) {
-        mesh.material = solid ? normal : this.scanGhost;
-        mesh.castShadow = solid;
+        mesh.material = normal;
+        mesh.castShadow = true;
       }
     }
     if (t >= 1) this.finishScan();

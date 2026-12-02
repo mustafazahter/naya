@@ -261,7 +261,10 @@ class _RevealedTitle extends StatelessWidget {
     final style = context.text.display.copyWith(
       color: c.text,
       fontSize: width < 420 ? 34 : 48,
-      height: 1.05,
+      // Harfler kayarak girerken kırpılıyor; satır kutusu ğ, ç, ş gibi
+      // harflerin altını ve şapkasını taşıyacak kadar yüksek olmalı.
+      height: 1.3,
+      leadingDistribution: TextLeadingDistribution.even,
       letterSpacing: width < 420 ? -0.8 : -1.2,
     );
     final letters = text.characters.toList();
