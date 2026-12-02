@@ -409,10 +409,10 @@ void main() {
         (list.items[0].blocks.single as DmParagraph).text.text,
         'Hepsini dener.',
       );
-      // Cümle içindeki kısa kod metinle birlikte kalır.
+      // Cümle içindeki kısa kod metinle birlikte, tırnağına yapışık kalır.
       expect(
         (list.items[1].blocks.first as DmParagraph).text.text,
-        contains('-s x'),
+        'Komut "-s x" biçiminde verilir.',
       );
       expect(list.items[1].blocks.last, isA<DmList>());
       expect((blocks[2] as DmParagraph).text.text, 'Sonra devam edilir.');
@@ -421,6 +421,26 @@ void main() {
     test('çok satırlı kodun girintisi korunur', () {
       final code = section(2).first as DmVerbatim;
       expect(code.text, '<dmodule>\n  <content/>\n</dmodule>');
+    });
+
+    test('yanında vurgulu metin olan kod cümlede kalır', () {
+      final doc = _parse(
+        '<description><levelledPara><para><emphasis>Örnek:</emphasis> '
+        '<verbatimText>arac -a</verbatimText></para></levelledPara>'
+        '</description>',
+      );
+      final para = (doc.blocks.single as DmSection).blocks.single;
+      expect((para as DmParagraph).text.text, 'Örnek: arac -a');
+    });
+
+    test('satırı olmayan tablonun metni paragraf olur', () {
+      final doc = _parse(
+        '<description><levelledPara><table><title>Boş</title>'
+        '<graphic infoEntityIdent="ICN-1"/></table></levelledPara>'
+        '</description>',
+      );
+      final block = (doc.blocks.single as DmSection).blocks.single;
+      expect((block as DmParagraph).text.text, 'Boş');
     });
 
     test('tablo başlık ve satırlarıyla okunur', () {

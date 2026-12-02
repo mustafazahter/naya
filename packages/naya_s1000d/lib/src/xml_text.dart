@@ -1,7 +1,13 @@
 import 'package:xml/xml.dart';
 
 /// Kelimenin ortasında durabilen elemanlar: "H2O", "zincir'in", "zinciri".
-const _inlineElements = {'emphasis', 'subScript', 'superScript'};
+/// `verbatimText` cümle içindeki kod: `"-s x"` tırnağına yapışık kalmalı.
+const _inlineElements = {
+  'emphasis',
+  'subScript',
+  'superScript',
+  'verbatimText',
+};
 
 /// Bir elemanın metni; boşluklar tek boşluğa indirilir.
 ///

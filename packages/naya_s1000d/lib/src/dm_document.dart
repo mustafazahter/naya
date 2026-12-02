@@ -560,10 +560,12 @@ class _Blocks {
       inline.clear();
     }
 
-    final alone = para.children.every(
-      (n) =>
-          n is XmlElement || n is XmlComment || (n.value ?? '').trim().isEmpty,
-    );
+    // Kodun yanında başka metin yoksa (`<emphasis>` dahil) kod blok olur.
+    final alone = textOfNodes(
+      para.children.where(
+        (n) => n is! XmlElement || n.name.local != 'verbatimText',
+      ),
+    ).isEmpty;
     for (final n in para.children) {
       if (n is XmlElement && _isBlock(n, alone: alone)) {
         flush();
@@ -643,18 +645,24 @@ class _Blocks {
     ].join('\n').trimRight();
   }
 
-  /// CALS tablosu: `tgroup` içindeki `thead` ve `tbody` satırları.
-  static DmTable _table(XmlElement table) {
+  /// CALS tablosu: `tgroup` içindeki `thead` ve `tbody` satırları. Satırı
+  /// okunamayan tablonun metni paragraf olur; okuyucuda metin kaybolmaz.
+  static DmBlock _table(XmlElement table) {
     List<List<String>> rows(String part) => [
       for (final group in elementsNamed(table, 'tgroup'))
         for (final section in elementsNamed(group, part))
           for (final row in elementsNamed(section, 'row'))
             [for (final entry in elementsNamed(row, 'entry')) textOf(entry)],
     ];
+    final head = rows('thead');
+    final body = rows('tbody');
+    if (head.isEmpty && body.isEmpty) {
+      return DmParagraph(DmDocument._text(table));
+    }
     return DmTable(
       title: optionalText(table.getElement('title')) ?? '',
-      head: rows('thead'),
-      rows: rows('tbody'),
+      head: head,
+      rows: body,
     );
   }
 
