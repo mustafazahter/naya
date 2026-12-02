@@ -163,6 +163,7 @@ class LibraryPage extends ConsumerWidget {
               index: i,
               onOpen: () => onOpen(library.templates[i]),
               onHover: () => prefetchModel(api, library.templates[i]),
+              onExport: () => _export(context, api, library.templates[i]),
             ),
           ),
         ),
@@ -200,6 +201,18 @@ abstract final class _LoadingGrid {
     gridDelegate: _gridDelegate(columns),
     itemBuilder: (context, _) => const SkeletonBlock(),
   );
+}
+
+/// Ürünü `.naya` olarak indirir; şablon kartı ve dosya satırı ortak.
+Future<void> _export(BuildContext context, ApiClient api, Product p) async {
+  try {
+    final saved = await exportNaya(api, p);
+    if (saved && context.mounted) {
+      _showMessage(context, '${nayaFileName(p.title)} kaydedildi.');
+    }
+  } on ApiException catch (e) {
+    if (context.mounted) _showMessage(context, e.message);
+  }
 }
 
 void _showMessage(BuildContext context, String message) {
@@ -522,14 +535,7 @@ class _FileRow extends ConsumerWidget {
       case _FileAction.open:
         onOpen();
       case _FileAction.export:
-        try {
-          final saved = await exportNaya(api, file);
-          if (saved && context.mounted) {
-            _showMessage(context, '${nayaFileName(file.title)} kaydedildi.');
-          }
-        } on ApiException catch (e) {
-          if (context.mounted) _showMessage(context, e.message);
-        }
+        await _export(context, api, file);
       case _FileAction.delete:
         final sure = await showDialog<bool>(
           context: context,
