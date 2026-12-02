@@ -26,6 +26,7 @@ class SignInPage extends ConsumerStatefulWidget {
 class _SignInPageState extends ConsumerState<SignInPage> {
   final _email = TextEditingController();
   final _password = TextEditingController();
+  final _confirm = TextEditingController();
   var _register = false;
 
   /// Geniş ↔ dar düzen değişince form yeniden kurulmasın (odak kalsın).
@@ -38,6 +39,7 @@ class _SignInPageState extends ConsumerState<SignInPage> {
   void dispose() {
     _email.dispose();
     _password.dispose();
+    _confirm.dispose();
     super.dispose();
   }
 
@@ -47,6 +49,17 @@ class _SignInPageState extends ConsumerState<SignInPage> {
     if (email.isEmpty || _password.text.isEmpty) {
       setState(() => _error = 'E-posta ve şifreyi yaz.');
       return;
+    }
+    if (_register) {
+      // Sunucu da denetliyor; burada yazım hatası istek gitmeden yakalanır.
+      if (_password.text.length < 8) {
+        setState(() => _error = 'Şifre en az 8 karakter olmalı.');
+        return;
+      }
+      if (_confirm.text != _password.text) {
+        setState(() => _error = 'Şifreler aynı değil.');
+        return;
+      }
     }
     setState(() {
       _busy = true;
@@ -76,6 +89,7 @@ class _SignInPageState extends ConsumerState<SignInPage> {
     setState(() {
       _register = register;
       _error = null;
+      _confirm.clear();
     });
   }
 
@@ -94,7 +108,6 @@ class _SignInPageState extends ConsumerState<SignInPage> {
                 Expanded(
                   flex: 9,
                   child: _FormSide(
-                    fill: true,
                     onBack: () => Navigator.of(context).maybePop(),
                     child: form,
                   ),
@@ -104,22 +117,45 @@ class _SignInPageState extends ConsumerState<SignInPage> {
           }
           // Telefonda sahne arkada, form üstünde sürüklenebilir bir alt
           // sayfa: tutamaçtan yukarı çekince form büyür, aşağı itince sahne
-          // görünür.
+          // görünür. Geri düğmesi ve logo sahnenin üstünde; sahne görünen
+          // alana sığar, alt sayfa yalnız formu taşır.
+          const sheet = 0.62;
+          // En üste çekilince de geri düğmesi ve logo açıkta kalsın.
+          final top = MediaQuery.paddingOf(context).top + NayaSpace.md + 56;
+          final most = math.max(sheet, 1 - top / box.maxHeight);
           return Stack(
             children: [
               Positioned(
                 left: 0,
                 right: 0,
                 top: 0,
-                height: box.maxHeight * 0.5,
+                height: box.maxHeight * (1 - sheet) + 28,
                 child: const _Scene(compact: true),
               ),
+              Positioned(
+                left: 0,
+                right: 0,
+                top: 0,
+                child: SafeArea(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      NayaSpace.gutter,
+                      NayaSpace.md,
+                      NayaSpace.gutter,
+                      0,
+                    ),
+                    child: _TopBar(
+                      onBack: () => Navigator.of(context).maybePop(),
+                    ),
+                  ),
+                ),
+              ),
               DraggableScrollableSheet(
-                initialChildSize: 0.68,
+                initialChildSize: sheet,
                 minChildSize: 0.5,
-                maxChildSize: 0.96,
+                maxChildSize: most,
                 snap: true,
-                snapSizes: const [0.68],
+                snapSizes: const [sheet],
                 builder: (context, controller) => DecoratedBox(
                   decoration: BoxDecoration(
                     color: c.background,
@@ -136,14 +172,22 @@ class _SignInPageState extends ConsumerState<SignInPage> {
                   ),
                   child: ListView(
                     controller: controller,
-                    padding: EdgeInsets.zero,
+                    padding: EdgeInsets.fromLTRB(
+                      28,
+                      0,
+                      28,
+                      NayaSpace.xxl + MediaQuery.paddingOf(context).bottom,
+                    ),
                     keyboardDismissBehavior:
                         ScrollViewKeyboardDismissBehavior.onDrag,
                     children: [
                       const _Grabber(),
-                      _FormSide(
-                        onBack: () => Navigator.of(context).maybePop(),
-                        child: form,
+                      const SizedBox(height: NayaSpace.xl),
+                      Center(
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 460),
+                          child: form,
+                        ),
                       ),
                     ],
                   ),
@@ -189,7 +233,7 @@ class _SignInPageState extends ConsumerState<SignInPage> {
                 Text(
                   _register ? 'Hesabını oluştur' : 'Tekrar hoş geldin',
                   style: context.text.display.copyWith(
-                    fontSize: 40,
+                    fontSize: MediaQuery.sizeOf(context).width < 600 ? 34 : 40,
                     height: 1.05,
                     letterSpacing: -1.4,
                     fontWeight: FontWeight.w600,
@@ -236,8 +280,10 @@ class _SignInPageState extends ConsumerState<SignInPage> {
                         ? AutofillHints.newPassword
                         : AutofillHints.password,
                   ],
-                  textInputAction: TextInputAction.done,
-                  onSubmitted: (_) => _submit(),
+                  textInputAction: _register
+                      ? TextInputAction.next
+                      : TextInputAction.done,
+                  onSubmitted: _register ? null : (_) => _submit(),
                   enabled: !_busy,
                   suffix: IconButton(
                     tooltip: _showPassword ? 'Şifreyi gizle' : 'Şifreyi göster',
@@ -251,6 +297,28 @@ class _SignInPageState extends ConsumerState<SignInPage> {
                       color: c.textMuted,
                     ),
                   ),
+                ),
+                // Kayıtta şifre bir kez daha: yazım hatasıyla açılan hesaba
+                // sonra girilemez.
+                AnimatedSize(
+                  duration: NayaMotion.base,
+                  curve: NayaMotion.decelerate,
+                  alignment: Alignment.topCenter,
+                  child: !_register
+                      ? const SizedBox(width: double.infinity)
+                      : Padding(
+                          padding: const EdgeInsets.only(top: NayaSpace.lg),
+                          child: NayaTextField(
+                            controller: _confirm,
+                            label: 'Şifre tekrar',
+                            hint: 'Şifreyi bir kez daha yaz',
+                            obscure: !_showPassword,
+                            autofillHints: const [AutofillHints.newPassword],
+                            textInputAction: TextInputAction.done,
+                            onSubmitted: (_) => _submit(),
+                            enabled: !_busy,
+                          ),
+                        ),
                 ),
               ],
             ),
@@ -323,17 +391,10 @@ class _SignInPageState extends ConsumerState<SignInPage> {
 
 /// Formun durduğu taraf: üstte geri ve logo, ortada dar bir sütun.
 class _FormSide extends StatelessWidget {
-  const _FormSide({
-    required this.child,
-    required this.onBack,
-    this.fill = false,
-  });
+  const _FormSide({required this.child, required this.onBack});
 
   final Widget child;
   final VoidCallback onBack;
-
-  /// Geniş ekranda yüksekliği doldurur, form dikeyde ortalanır.
-  final bool fill;
 
   @override
   Widget build(BuildContext context) {
@@ -348,42 +409,46 @@ class _FormSide extends StatelessWidget {
           ),
           child: Column(
             children: [
-              Row(
-                children: [
-                  RoundIconButton(
-                    icon: Icons.arrow_back,
-                    tooltip: 'Geri',
-                    onPressed: onBack,
-                  ),
-                  const Spacer(),
-                  const NayaEmblem(size: 22),
-                  const SizedBox(width: NayaSpace.sm),
-                  const NayaWordmark(height: 10),
-                ],
-              ),
+              _TopBar(onBack: onBack),
               const SizedBox(height: NayaSpace.xxl),
-              if (fill)
-                Expanded(
-                  child: Center(
-                    child: SingleChildScrollView(
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 420),
-                        child: child,
-                      ),
+              Expanded(
+                child: Center(
+                  child: SingleChildScrollView(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 420),
+                      child: child,
                     ),
                   ),
-                )
-              else
-                Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 420),
-                    child: child,
-                  ),
                 ),
+              ),
             ],
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Geri düğmesi ve logo.
+class _TopBar extends StatelessWidget {
+  const _TopBar({required this.onBack});
+
+  final VoidCallback onBack;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        RoundIconButton(
+          icon: Icons.arrow_back,
+          tooltip: 'Geri',
+          onPressed: onBack,
+        ),
+        const Spacer(),
+        const NayaEmblem(size: 22),
+        const SizedBox(width: NayaSpace.sm),
+        const NayaWordmark(height: 10),
+      ],
     );
   }
 }
@@ -569,7 +634,8 @@ class _SceneState extends State<_Scene> with SingleTickerProviderStateMixin {
               ),
               Positioned(
                 left: NayaSpace.xl,
-                bottom: NayaSpace.xl,
+                // Telefonda alt sayfanın yuvarlak kenarı sahnenin altını örter.
+                bottom: widget.compact ? 28 + NayaSpace.lg : NayaSpace.xl,
                 child: TechLabel(
                   'S1000D · 3B teşhis · bakım',
                   color: c.textMuted,
