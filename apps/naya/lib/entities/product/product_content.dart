@@ -407,12 +407,17 @@ final publicationProvider = FutureProvider.family<PublicationModule?, String>((
   final content = await ref.watch(productContentProvider(productId).future);
   final path = content.publication;
   if (path == null) return null;
-  final xml = await ref
-      .watch(apiClientProvider)
-      .getText(content.entryPath(path));
   try {
+    final xml = await ref
+        .watch(apiClientProvider)
+        .getText(content.entryPath(path));
     return PublicationModule.parse(xml, file: path);
   } on S1000dException {
     return null;
+  } on ApiException catch (e) {
+    // Manifestteki PM dosyada yoksa kitap DM'leri düz listeler; ağ hatası
+    // ise sayfa "Yeniden dene" gösterir.
+    if (e.isNotFound) return null;
+    rethrow;
   }
 }, retry: (_, _) => null);

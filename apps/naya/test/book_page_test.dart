@@ -114,4 +114,35 @@ void main() {
     await tester.tap(find.byTooltip('Şematik 3D modeli aç'));
     expect(model, 1);
   });
+
+  testWidgets('PM yoksa DM\'ler düz listelenir', (tester) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          productContentProvider.overrideWith(
+            (ref, id) => ProductContent(
+              productId: 'p',
+              parts: PartsFile(const []),
+              entryNames: ['csdb/${_dm1}_001-00_EN-CA.XML'],
+            ),
+          ),
+          publicationProvider.overrideWith((ref, id) => null),
+          dataModuleProvider.overrideWith(
+            (ref, key) => Future<DmDocument>.error(StateError('yok')),
+          ),
+        ],
+        child: MaterialApp(
+          theme: buildTheme(Brightness.dark),
+          home: BookPage(
+            productId: 'p',
+            onOpenModule: (_) {},
+            onOpenModel: () {},
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text(_dm1), findsWidgets);
+    expect(find.text('Yayında geçmeyenler'), findsNothing);
+  });
 }
