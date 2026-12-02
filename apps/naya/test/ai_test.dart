@@ -431,6 +431,8 @@ void main() {
           },
         ),
       );
+      // Misafirde ayarlar ve giriş ayrı düğmeler.
+      expect(find.byTooltip('Ayarlar'), findsOneWidget);
       await tester.tap(find.byTooltip('Giriş yap'));
       await _settle(tester);
       await tester.enterText(
@@ -443,6 +445,12 @@ void main() {
       expect(sent, {'email': 'enes@ornek.com', 'password': 'gizli-sifre'});
       expect(find.text('E'), findsOneWidget);
       expect(find.text('Hazır şablonlar'), findsOneWidget);
+      // Giriş yapınca profil ve ayarlar tek düğmede.
+      expect(find.byTooltip('Ayarlar'), findsNothing);
+      expect(
+        find.byTooltip('Hesap ve ayarlar · enes@ornek.com'),
+        findsOneWidget,
+      );
     });
 
     testWidgets('hatalı şifrede sunucunun mesajı görünür', (tester) async {
