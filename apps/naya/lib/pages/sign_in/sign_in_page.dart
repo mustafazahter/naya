@@ -121,7 +121,12 @@ class _SignInPageState extends ConsumerState<SignInPage> {
           // bandı (geri ve logo üstünde), alt kenarı zemine erir; altında
           // form bol boşlukla. Kaydırınca sahne arkada yavaş kalır ve
           // solar (paralaks).
-          final hero = (box.maxHeight * 0.4).clamp(260.0, 400.0);
+          // Ekranın tam boyundan: klavye açılınca gövde kısalıyor, sahne
+          // de küçülürse form parmağın altından kayardı.
+          final hero = (MediaQuery.sizeOf(context).height * 0.4).clamp(
+            260.0,
+            400.0,
+          );
           return ColoredBox(
             color: c.background,
             child: SingleChildScrollView(
@@ -132,66 +137,70 @@ class _SignInPageState extends ConsumerState<SignInPage> {
                 children: [
                   SizedBox(
                     height: hero,
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        ListenableBuilder(
-                          listenable: _scroll,
-                          builder: (context, child) {
-                            final offset = _scroll.hasClients
-                                ? math.max(0.0, _scroll.offset)
-                                : 0.0;
-                            return Transform.translate(
-                              offset: Offset(0, offset * 0.45),
-                              child: Opacity(
-                                opacity: (1 - offset / hero).clamp(0.0, 1.0),
-                                child: child,
-                              ),
-                            );
-                          },
-                          child: const _Scene(compact: true),
-                        ),
-                        // Sahnenin alt kenarı zemine erir; form ayrı bir
-                        // kart gibi değil, sahnenin devamı gibi durur.
-                        Positioned(
-                          left: 0,
-                          right: 0,
-                          bottom: 0,
-                          height: hero * 0.42,
-                          child: IgnorePointer(
-                            child: DecoratedBox(
-                              decoration: BoxDecoration(
-                                gradient: LinearGradient(
-                                  begin: Alignment.topCenter,
-                                  end: Alignment.bottomCenter,
-                                  colors: [
-                                    c.background.withValues(alpha: 0),
-                                    c.background,
-                                  ],
+                    // Paralaksla aşağı kayan sahne forma taşmasın.
+                    child: ClipRect(
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          ListenableBuilder(
+                            listenable: _scroll,
+                            builder: (context, child) {
+                              final offset = _scroll.hasClients
+                                  ? math.max(0.0, _scroll.offset)
+                                  : 0.0;
+                              return Transform.translate(
+                                offset: Offset(0, offset * 0.45),
+                                child: Opacity(
+                                  opacity: (1 - offset / hero).clamp(0.0, 1.0),
+                                  child: child,
+                                ),
+                              );
+                            },
+                            child: const _Scene(compact: true),
+                          ),
+                          // Sahnenin alt kenarı zemine erir; form ayrı bir
+                          // kart gibi değil, sahnenin devamı gibi durur.
+                          Positioned(
+                            left: 0,
+                            right: 0,
+                            bottom: 0,
+                            height: hero * 0.42,
+                            child: IgnorePointer(
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  gradient: LinearGradient(
+                                    begin: Alignment.topCenter,
+                                    end: Alignment.bottomCenter,
+                                    colors: [
+                                      c.background.withValues(alpha: 0),
+                                      c.background,
+                                    ],
+                                  ),
                                 ),
                               ),
                             ),
                           ),
-                        ),
-                        Positioned(
-                          left: 0,
-                          right: 0,
-                          top: 0,
-                          child: SafeArea(
-                            child: Padding(
-                              padding: const EdgeInsets.fromLTRB(
-                                NayaSpace.gutter,
-                                NayaSpace.md,
-                                NayaSpace.gutter,
-                                0,
-                              ),
-                              child: _TopBar(
-                                onBack: () => Navigator.of(context).maybePop(),
+                          Positioned(
+                            left: 0,
+                            right: 0,
+                            top: 0,
+                            child: SafeArea(
+                              child: Padding(
+                                padding: const EdgeInsets.fromLTRB(
+                                  NayaSpace.gutter,
+                                  NayaSpace.md,
+                                  NayaSpace.gutter,
+                                  0,
+                                ),
+                                child: _TopBar(
+                                  onBack: () =>
+                                      Navigator.of(context).maybePop(),
+                                ),
                               ),
                             ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                   Padding(
@@ -623,7 +632,10 @@ class _SceneState extends State<_Scene> with SingleTickerProviderStateMixin {
                           ),
                         ),
                       ),
-                      if (!widget.compact)
+                      // Kartlar yalnız sahne yeterince genişken: dar masaüstü
+                      // penceresinde Λ'ya ve birbirine biniyorlardı.
+                      if (!widget.compact &&
+                          MediaQuery.sizeOf(context).width >= 1200)
                         for (final (i, (label, value, detail)) in _tags.indexed)
                           _Tag(
                             t: t,
