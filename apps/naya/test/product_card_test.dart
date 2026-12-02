@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:naya/entities/product/product.dart';
 import 'package:naya/entities/product/product_card.dart';
@@ -62,6 +63,20 @@ void main() {
     await pump(tester, onOpen: () => opened++, onExport: () {});
     await tester.tap(find.text('Dağ Bisikleti'));
     expect(opened, 1);
+  });
+
+  testWidgets('ekran okuyucu kartı ve menüyü ayrı düğme bulur', (tester) async {
+    final semantics = tester.ensureSemantics();
+    await pump(tester, onExport: () {});
+    final card = tester.getSemantics(
+      find.bySemanticsLabel(RegExp(r'^Dağ Bisikleti, .*Açmak için dokun\.$')),
+    );
+    final menu = tester.getSemantics(find.byTooltip('Dosya işlemleri'));
+    expect(menu.id, isNot(card.id));
+    expect(menu.tooltip, 'Dosya işlemleri');
+    expect(menu.getSemanticsData().hasAction(SemanticsAction.tap), isTrue);
+    expect(card.getSemanticsData().hasAction(SemanticsAction.tap), isTrue);
+    semantics.dispose();
   });
 
   testWidgets('indirme verilmezse menü yok', (tester) async {
