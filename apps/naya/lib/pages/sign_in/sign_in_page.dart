@@ -27,7 +27,7 @@ class _SignInPageState extends ConsumerState<SignInPage> {
   final _email = TextEditingController();
   final _password = TextEditingController();
   final _confirm = TextEditingController();
-  final _sheet = DraggableScrollableController();
+  final _scroll = ScrollController();
   var _register = false;
 
   /// Geniş ↔ dar düzen değişince form yeniden kurulmasın (odak kalsın).
@@ -41,7 +41,7 @@ class _SignInPageState extends ConsumerState<SignInPage> {
     _email.dispose();
     _password.dispose();
     _confirm.dispose();
-    _sheet.dispose();
+    _scroll.dispose();
     super.dispose();
   }
 
@@ -117,96 +117,100 @@ class _SignInPageState extends ConsumerState<SignInPage> {
               ],
             );
           }
-          // Telefonda sahne arkada, form üstünde sürüklenebilir bir alt
-          // sayfa: tutamaçtan yukarı çekince form büyür, aşağı itince sahne
-          // görünür. Geri düğmesi ve logo sahnenin üstünde; sahne görünen
-          // alana sığar, alt sayfa yalnız formu taşır.
-          // Form ilk açılışta düğmesiyle birlikte görünsün; sahne üstte
-          // bir bant.
-          const sheet = 0.74;
-          // En üste çekilince de geri düğmesi ve logo açıkta kalsın.
-          final top = MediaQuery.paddingOf(context).top + NayaSpace.md + 56;
-          final most = math.max(sheet, 1 - top / box.maxHeight);
-          return Stack(
-            children: [
-              // Sahne alt sayfanın açıkta bıraktığı yeri doldurur; sayfa
-              // sürüklenince onunla büyüyüp küçülür, arada boşluk kalmaz.
-              ListenableBuilder(
-                listenable: _sheet,
-                builder: (context, _) {
-                  final extent = _sheet.isAttached ? _sheet.size : sheet;
-                  return Positioned(
-                    left: 0,
-                    right: 0,
-                    top: 0,
-                    height: box.maxHeight * (1 - extent) + 28,
-                    child: const _Scene(compact: true),
-                  );
-                },
-              ),
-              Positioned(
-                left: 0,
-                right: 0,
-                top: 0,
-                child: SafeArea(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(
-                      NayaSpace.gutter,
-                      NayaSpace.md,
-                      NayaSpace.gutter,
-                      0,
-                    ),
-                    child: _TopBar(
-                      onBack: () => Navigator.of(context).maybePop(),
+          // Dar pencerede düz, kayan bir sayfa: üstte tam genişlikte sahne
+          // bandı (geri ve logo üstünde), alt kenarı zemine erir; altında
+          // form bol boşlukla. Kaydırınca sahne arkada yavaş kalır ve
+          // solar (paralaks).
+          final hero = (box.maxHeight * 0.4).clamp(260.0, 400.0);
+          return ColoredBox(
+            color: c.background,
+            child: SingleChildScrollView(
+              controller: _scroll,
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  SizedBox(
+                    height: hero,
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        ListenableBuilder(
+                          listenable: _scroll,
+                          builder: (context, child) {
+                            final offset = _scroll.hasClients
+                                ? math.max(0.0, _scroll.offset)
+                                : 0.0;
+                            return Transform.translate(
+                              offset: Offset(0, offset * 0.45),
+                              child: Opacity(
+                                opacity: (1 - offset / hero).clamp(0.0, 1.0),
+                                child: child,
+                              ),
+                            );
+                          },
+                          child: const _Scene(compact: true),
+                        ),
+                        // Sahnenin alt kenarı zemine erir; form ayrı bir
+                        // kart gibi değil, sahnenin devamı gibi durur.
+                        Positioned(
+                          left: 0,
+                          right: 0,
+                          bottom: 0,
+                          height: hero * 0.42,
+                          child: IgnorePointer(
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(
+                                gradient: LinearGradient(
+                                  begin: Alignment.topCenter,
+                                  end: Alignment.bottomCenter,
+                                  colors: [
+                                    c.background.withValues(alpha: 0),
+                                    c.background,
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                        Positioned(
+                          left: 0,
+                          right: 0,
+                          top: 0,
+                          child: SafeArea(
+                            child: Padding(
+                              padding: const EdgeInsets.fromLTRB(
+                                NayaSpace.gutter,
+                                NayaSpace.md,
+                                NayaSpace.gutter,
+                                0,
+                              ),
+                              child: _TopBar(
+                                onBack: () => Navigator.of(context).maybePop(),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                ),
-              ),
-              DraggableScrollableSheet(
-                controller: _sheet,
-                initialChildSize: sheet,
-                minChildSize: 0.5,
-                maxChildSize: most,
-                snap: true,
-                snapSizes: const [sheet],
-                builder: (context, controller) => DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: c.background,
-                    borderRadius: const BorderRadius.vertical(
-                      top: Radius.circular(28),
-                    ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.18),
-                        blurRadius: 24,
-                        offset: const Offset(0, -6),
-                      ),
-                    ],
-                  ),
-                  child: ListView(
-                    controller: controller,
+                  Padding(
                     padding: EdgeInsets.fromLTRB(
                       28,
                       0,
                       28,
                       NayaSpace.xxl + MediaQuery.paddingOf(context).bottom,
                     ),
-                    keyboardDismissBehavior:
-                        ScrollViewKeyboardDismissBehavior.onDrag,
-                    children: [
-                      const _Grabber(),
-                      const SizedBox(height: NayaSpace.xl),
-                      Center(
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 460),
-                          child: form,
-                        ),
+                    child: Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 520),
+                        child: form,
                       ),
-                    ],
+                    ),
                   ),
-                ),
+                ],
               ),
-            ],
+            ),
           );
         },
       ),
@@ -466,31 +470,6 @@ class _TopBar extends StatelessWidget {
   }
 }
 
-/// Alt sayfanın üstündeki küçük tutamaç çizgisi.
-class _Grabber extends StatelessWidget {
-  const _Grabber();
-
-  @override
-  Widget build(BuildContext context) {
-    return Semantics(
-      label: 'Formu büyütmek için yukarı sürükle',
-      child: Padding(
-        padding: const EdgeInsets.only(top: NayaSpace.md),
-        child: Center(
-          child: Container(
-            width: 40,
-            height: 5,
-            decoration: BoxDecoration(
-              color: context.colors.lineStrong,
-              borderRadius: const BorderRadius.all(NayaRadius.pill),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 /// Giriş ile kayıt arasında kayan göstergeli sekme.
 class _ModeSwitch extends StatelessWidget {
   const _ModeSwitch({required this.register, required this.onChanged});
@@ -632,8 +611,8 @@ class _SceneState extends State<_Scene> with SingleTickerProviderStateMixin {
                   return Stack(
                     fit: StackFit.expand,
                     children: [
-                      // Telefonda sahne alt sayfayla büyüyüp küçülür; Λ
-                      // bandın yüksekliğine göre ölçeklenir.
+                      // Telefonda sahne bir bant; Λ bandın yüksekliğine
+                      // göre ölçeklenir.
                       LayoutBuilder(
                         builder: (context, box) => Center(
                           child: NayaEmblem(
