@@ -373,6 +373,41 @@ class DmList extends DmBlock {
   final bool ordered;
 }
 
+/// Terim ve açıklaması (`definitionList`): komut seçenekleri, kısaltmalar.
+class DmDefinitionList extends DmBlock {
+  const DmDefinitionList(this.items);
+
+  final List<DmDefinition> items;
+}
+
+class DmDefinition {
+  const DmDefinition(this.term, this.blocks);
+
+  final DmText term;
+
+  /// Açıklama; içinde liste ya da kod da olabilir.
+  final List<DmBlock> blocks;
+}
+
+/// Olduğu gibi gösterilecek metin (`verbatimText`): komut, kod, dosya
+/// içeriği. Satır sonları ve girintiler korunur.
+class DmVerbatim extends DmBlock {
+  const DmVerbatim(this.text);
+
+  final String text;
+}
+
+/// Tablo. Hücreler düz metin; birleşik hücreler ayrı ayrı yazılır.
+class DmTable extends DmBlock {
+  const DmTable({required this.title, required this.head, required this.rows});
+
+  final String title;
+
+  /// Başlık satırları (`thead`); yoksa boş.
+  final List<List<String>> head;
+  final List<List<String>> rows;
+}
+
 /// Tanım DM'lerindeki başlıklı bölüm (`levelledPara`).
 class DmSection extends DmBlock {
   const DmSection(this.title, this.blocks);
@@ -484,6 +519,12 @@ class _Blocks {
           );
         case 'randomList' || 'sequentialList':
           blocks.add(_list(e));
+        case 'definitionList':
+          blocks.add(_definitions(e));
+        case 'verbatimText':
+          blocks.add(DmVerbatim(_verbatim(e)));
+        case 'table':
+          blocks.add(_table(e));
         case 'levelledPara':
           blocks.add(
             DmSection(optionalText(e.getElement('title')) ?? '', read(e)),
@@ -507,25 +548,115 @@ class _Blocks {
     return blocks;
   }
 
-  /// Paragrafın içindeki listeler ayrı blok olur, metin onlarsız alınır.
+  /// Paragrafın içindeki listeler, tablolar ve kod blokları ayrı blok olur;
+  /// aralarındaki metin yerinde paragraf olarak kalır. Cümle içindeki kısa
+  /// `verbatimText` metinle birlikte okunur.
   List<DmBlock> _para(XmlElement para) {
-    const lists = {'randomList', 'sequentialList'};
-    final text = DmText(
-      textOf(para, skip: {...lists, 'dmRef'}),
+    final blocks = <DmBlock>[];
+    final inline = <XmlNode>[];
+    void flush() {
+      final text = _inlineText(inline);
+      if (text.text.isNotEmpty) blocks.add(DmParagraph(text));
+      inline.clear();
+    }
+
+    final alone = para.children.every(
+      (n) =>
+          n is XmlElement || n is XmlComment || (n.value ?? '').trim().isEmpty,
+    );
+    for (final n in para.children) {
+      if (n is XmlElement && _isBlock(n, alone: alone)) {
+        flush();
+        blocks.add(switch (n.name.local) {
+          'definitionList' => _definitions(n),
+          'table' => _table(n),
+          'verbatimText' => DmVerbatim(_verbatim(n)),
+          _ => _list(n),
+        });
+      } else {
+        inline.add(n);
+      }
+    }
+    flush();
+    return blocks;
+  }
+
+  /// Paragraf içinde ayrı blok olarak çizilen eleman mı?
+  static bool _isBlock(XmlElement e, {required bool alone}) =>
+      switch (e.name.local) {
+        'randomList' || 'sequentialList' || 'definitionList' || 'table' => true,
+        // Tek başına duran ya da çok satırlı kod blok olur.
+        'verbatimText' => alone || e.innerText.contains('\n'),
+        _ => false,
+      };
+
+  /// Paragrafın satır içi parçalarının metni ve DM başvuruları.
+  static DmText _inlineText(List<XmlNode> nodes) {
+    final text = textOfNodes(nodes, skip: const {'dmRef'});
+    return DmText(
+      text,
       refs: [
-        for (final ref in para.findAllElements('dmCode')) DmDocument._code(ref),
+        for (final n in nodes.whereType<XmlElement>())
+          for (final ref in [
+            if (n.name.local == 'dmCode') n,
+            ...n.findAllElements('dmCode'),
+          ])
+            DmDocument._code(ref),
       ].whereType<DmCode>().toList(),
     );
-    return [
-      if (text.text.isNotEmpty) DmParagraph(text),
-      for (final e in para.childElements)
-        if (lists.contains(e.name.local)) _list(e),
-    ];
   }
 
   DmList _list(XmlElement list) => DmList([
     for (final item in elementsNamed(list, 'listItem')) DmDocument._text(item),
   ], ordered: list.name.local == 'sequentialList');
+
+  DmDefinitionList _definitions(XmlElement list) => DmDefinitionList([
+    for (final item in elementsNamed(list, 'definitionListItem'))
+      DmDefinition(
+        DmDocument._text(item.getElement('listItemTerm')),
+        switch (item.getElement('listItemDefinition')) {
+          final d? => read(d),
+          null => const [],
+        },
+      ),
+  ]);
+
+  /// Kodun satırları; dosyadaki ortak girinti ve baştaki/sondaki boş
+  /// satırlar atılır.
+  static String _verbatim(XmlElement e) {
+    final lines = e.innerText.replaceAll('\r\n', '\n').split('\n');
+    while (lines.isNotEmpty && lines.first.trim().isEmpty) {
+      lines.removeAt(0);
+    }
+    while (lines.isNotEmpty && lines.last.trim().isEmpty) {
+      lines.removeLast();
+    }
+    final indent = lines
+        .where((l) => l.trim().isNotEmpty)
+        .map((l) => l.length - l.trimLeft().length)
+        .fold<int?>(null, (a, b) => a == null || b < a ? b : a);
+    return [
+      for (final l in lines)
+        indent == null || l.length < indent
+            ? l.trimLeft()
+            : l.substring(indent),
+    ].join('\n').trimRight();
+  }
+
+  /// CALS tablosu: `tgroup` içindeki `thead` ve `tbody` satırları.
+  static DmTable _table(XmlElement table) {
+    List<List<String>> rows(String part) => [
+      for (final group in elementsNamed(table, 'tgroup'))
+        for (final section in elementsNamed(group, part))
+          for (final row in elementsNamed(section, 'row'))
+            [for (final entry in elementsNamed(row, 'entry')) textOf(entry)],
+    ];
+    return DmTable(
+      title: optionalText(table.getElement('title')) ?? '',
+      head: rows('thead'),
+      rows: rows('tbody'),
+    );
+  }
 
   DmAdmonition _admonition(DmAdmonitionKind kind, XmlElement e) {
     final paras = [
