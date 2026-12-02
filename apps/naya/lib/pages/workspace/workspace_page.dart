@@ -591,7 +591,9 @@ class _WorkspacePageState extends ConsumerState<WorkspacePage> {
     final Widget viewer;
     final modelPath = product.modelPath;
     if (product.showsBook) {
-      // Gerçek modeli ve arızası olmayan içe aktarma: modelin yerinde kitap.
+      // Gerçek modeli ve arızası olmayan içe aktarmada modelin yerinde
+      // kitap; tarama ve odak komutları gidecek viewer olmadığından boşa
+      // düşer, teşhis yine çalışır.
       viewer = BookPanel(
         productId: product.id,
         title: product.title,
