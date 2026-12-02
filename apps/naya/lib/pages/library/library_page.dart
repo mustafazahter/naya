@@ -226,15 +226,21 @@ class _Header extends ConsumerWidget {
           const SizedBox(width: NayaSpace.md),
           const NayaWordmark(height: 11),
           const Spacer(),
-          IconButton(
-            tooltip: 'Ayarlar',
-            onPressed: onOpenSettings,
-            icon: Icon(Icons.tune, color: c.textSecondary),
-          ),
-          const SizedBox(width: NayaSpace.xs),
+          // Giriş yapılmışsa profil ve ayarlar aynı sayfa: tek düğme yeter.
+          // Misafirde ayarlar (tema) ve giriş ayrı yerlere gider.
+          if (account == null) ...[
+            IconButton(
+              tooltip: 'Ayarlar',
+              onPressed: onOpenSettings,
+              icon: Icon(Icons.tune, color: c.textSecondary),
+            ),
+            const SizedBox(width: NayaSpace.xs),
+          ],
           // Misafirse giriş, giriş yapılmışsa hesap ayarları açılır.
           Tooltip(
-            message: account?.email ?? 'Giriş yap',
+            message: account == null
+                ? 'Giriş yap'
+                : 'Hesap ve ayarlar · ${account.email}',
             child: InkWell(
               customBorder: const CircleBorder(),
               onTap: account == null ? onSignIn : onOpenSettings,
