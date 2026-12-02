@@ -598,6 +598,7 @@ class _Block extends StatelessWidget {
                       fontSize: 13,
                       color: c.text,
                       fontWeight: FontWeight.w600,
+                      fontFeatures: _literal,
                     ),
                   ),
                   const SizedBox(height: NayaSpace.xs),
@@ -638,6 +639,10 @@ class _Block extends StatelessWidget {
   }
 }
 
+/// Kod ve komut harfi harfine görünsün: eş aralıklı fontun bitişik
+/// harfleri `--` ikilisini tek çizgi, `->` ikilisini ok gibi çizer.
+const _literal = [FontFeature.disable('liga'), FontFeature.disable('calt')];
+
 /// Komut ve kod: eş aralıklı yazı, satırlar korunur, uzun satır kayar.
 class _CodeBlock extends StatelessWidget {
   const _CodeBlock(this.text);
@@ -666,6 +671,7 @@ class _CodeBlock extends StatelessWidget {
             fontSize: 13,
             color: c.text,
             height: 1.5,
+            fontFeatures: _literal,
           ),
         ),
       ),
