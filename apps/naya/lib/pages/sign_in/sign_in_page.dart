@@ -570,9 +570,9 @@ class _SceneState extends State<_Scene> with SingleTickerProviderStateMixin {
   }
 
   static const _tags = [
-    ('Belirti', 'Pedal çevirirken tık tık ses'),
-    ('Sistem', 'Aktarma organları · %86'),
-    ('Parça', 'Zincir · DMC-…-DA1-10-00'),
+    ('Belirti', 'Pedal çevirirken tık tık ses', 'Sürücünün sözleriyle'),
+    ('Sistem', 'Aktarma organları', '%86 olasılık'),
+    ('Parça', 'Zincir', 'DMC-NAYABIKE-…-DA1-10-00'),
   ];
 
   @override
@@ -596,7 +596,7 @@ class _SceneState extends State<_Scene> with SingleTickerProviderStateMixin {
               RepaintBoundary(
                 child: CustomPaint(painter: _GridPainter(c.line)),
               ),
-              // Kadranlar ve tarama çizgisi yalnız boyanır, ağaç kurulmaz.
+              // Kadranlar yalnız boyanır, ağaç kurulmaz.
               CustomPaint(
                 painter: _ScenePainter(
                   time: _time,
@@ -624,8 +624,14 @@ class _SceneState extends State<_Scene> with SingleTickerProviderStateMixin {
                         ),
                       ),
                       if (!widget.compact)
-                        for (final (i, (label, value)) in _tags.indexed)
-                          _Tag(t: t, index: i, label: label, value: value),
+                        for (final (i, (label, value, detail)) in _tags.indexed)
+                          _Tag(
+                            t: t,
+                            index: i,
+                            label: label,
+                            value: value,
+                            detail: detail,
+                          ),
                     ],
                   );
                 },
@@ -648,62 +654,153 @@ class _SceneState extends State<_Scene> with SingleTickerProviderStateMixin {
   }
 }
 
-/// Sırayla beliren HUD etiketi; çizgiyle merkeze bağlı.
+/// Sırayla beliren teşhis kartı: sıra numarası, aralıklı başlık, büyük
+/// değer ve ayrıntı. Sistem kartında olasılık çubuğu dolar; son kart
+/// (bulunan parça) vurgu renginde ve hafif ışıltılı.
 class _Tag extends StatelessWidget {
   const _Tag({
     required this.t,
     required this.index,
     required this.label,
     required this.value,
+    required this.detail,
   });
 
   final double t;
   final int index;
   final String label;
   final String value;
+  final String detail;
 
   static const _anchors = [
-    Alignment(-0.62, -0.55),
-    Alignment(0.6, -0.18),
-    Alignment(-0.5, 0.52),
+    Alignment(-0.66, -0.58),
+    Alignment(0.74, -0.12),
+    Alignment(-0.52, 0.56),
   ];
 
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    // Her etiket döngünün kendi diliminde belirir, kalır, sonra söner.
+    // Her kart döngünün kendi diliminde belirir, kalır, sonra söner.
     final local = ((t * 3) - index * 0.55) % 3;
-    final opacity = local < 0.25
-        ? local / 0.25
-        : local < 1.9
-        ? 1.0
-        : local < 2.2
-        ? 1 - (local - 1.9) / 0.3
-        : 0.0;
+    final shown =
+        (local < 0.25
+                ? local / 0.25
+                : local < 1.9
+                ? 1.0
+                : local < 2.2
+                ? 1 - (local - 1.9) / 0.3
+                : 0.0)
+            .clamp(0.0, 1.0);
+    final eased = Curves.easeOutCubic.transform(shown);
+    final found = index == 2;
+    final edge = found ? c.accent : c.line;
     return Align(
       alignment: _anchors[index],
       child: Opacity(
-        opacity: opacity.clamp(0, 1),
+        opacity: shown,
         child: Transform.translate(
-          offset: Offset(0, 8 * (1 - opacity.clamp(0, 1))),
-          child: Container(
-            padding: const EdgeInsets.symmetric(
-              horizontal: NayaSpace.md,
-              vertical: NayaSpace.sm,
-            ),
-            decoration: BoxDecoration(
-              color: c.surface.withValues(alpha: 0.82),
-              borderRadius: const BorderRadius.all(NayaRadius.md),
-              border: Border.all(color: index == 2 ? c.accent : c.line),
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                TechLabel(label, color: index == 2 ? c.accent : c.textMuted),
-                const SizedBox(height: 2),
-                Text(value, style: context.text.small.copyWith(color: c.text)),
-              ],
+          offset: Offset(0, 14 * (1 - eased)),
+          child: Transform.scale(
+            scale: 0.96 + 0.04 * eased,
+            child: Container(
+              width: 252,
+              padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
+              decoration: BoxDecoration(
+                color: c.surface.withValues(alpha: 0.94),
+                borderRadius: const BorderRadius.all(Radius.circular(18)),
+                border: Border.all(
+                  color: edge.withValues(alpha: found ? 0.7 : 1),
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.10),
+                    blurRadius: 40,
+                    spreadRadius: -8,
+                    offset: const Offset(0, 22),
+                  ),
+                  if (found)
+                    BoxShadow(
+                      color: c.accent.withValues(alpha: 0.22),
+                      blurRadius: 28,
+                      spreadRadius: -6,
+                    ),
+                ],
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Text(
+                        '0${index + 1}',
+                        style: context.text.mono.copyWith(
+                          fontSize: 11,
+                          color: found ? c.accent : c.textMuted,
+                        ),
+                      ),
+                      const SizedBox(width: NayaSpace.sm),
+                      Container(width: 14, height: 1, color: edge),
+                      const SizedBox(width: NayaSpace.sm),
+                      TechLabel(
+                        label,
+                        color: found ? c.accent : c.textSecondary,
+                      ),
+                      const Spacer(),
+                      Container(
+                        width: 6,
+                        height: 6,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: found ? c.accent : c.lineStrong,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: NayaSpace.md),
+                  Text(
+                    value,
+                    style: context.text.heading.copyWith(
+                      fontSize: 17,
+                      height: 1.25,
+                      letterSpacing: -0.2,
+                      color: c.text,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    detail,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: context.text.mono.copyWith(
+                      fontSize: 11,
+                      color: c.textMuted,
+                    ),
+                  ),
+                  if (index == 1) ...[
+                    const SizedBox(height: NayaSpace.md),
+                    // Olasılık çubuğu kart belirirken dolar.
+                    ClipRRect(
+                      borderRadius: const BorderRadius.all(NayaRadius.pill),
+                      child: SizedBox(
+                        height: 3,
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            ColoredBox(color: c.line),
+                            FractionallySizedBox(
+                              alignment: Alignment.centerLeft,
+                              widthFactor: 0.86 * eased,
+                              child: ColoredBox(color: c.accent),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
             ),
           ),
         ),
@@ -735,8 +832,7 @@ class _GridPainter extends CustomPainter {
   bool shouldRepaint(_GridPainter old) => old.line != line;
 }
 
-/// Dönen kadranlar ve tarama çizgisi; zamana bağlı, her karede yalnız
-/// boyanır.
+/// Ters yönlere dönen kadranlar; zamana bağlı, her karede yalnız boyanır.
 class _ScenePainter extends CustomPainter {
   _ScenePainter({required this.time, required this.muted, required this.accent})
     : super(repaint: time);
@@ -784,25 +880,6 @@ class _ScenePainter extends CustomPainter {
       );
       canvas.restore();
     }
-    // Yukarıdan aşağı geçen tarama çizgisi.
-    final scanY = size.height * ((t * 3) % 1);
-    final band = Rect.fromLTWH(0, scanY - 60, size.width, 60);
-    canvas.drawRect(
-      band,
-      Paint()
-        ..shader = LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [accent.withValues(alpha: 0), accent.withValues(alpha: 0.12)],
-        ).createShader(band),
-    );
-    canvas.drawLine(
-      Offset(0, scanY),
-      Offset(size.width, scanY),
-      Paint()
-        ..color = accent.withValues(alpha: 0.55)
-        ..strokeWidth = 1,
-    );
   }
 
   @override
