@@ -229,6 +229,8 @@ export class NayaViewer {
   private baseWidth = 0;
   /** resize() bu karede çizdiyse döngü bir daha çizmez. */
   private renderedThisFrame = false;
+  /** Açılış sürerken genişlik değişti; açılış bitince kadraj yeniden kurulur. */
+  private refitPending = false;
   private readonly controls: CameraControls;
   private readonly clock = new THREE.Clock();
   private readonly raycaster = new THREE.Raycaster();
@@ -733,23 +735,32 @@ export class NayaViewer {
       // Yolda parlar, oturunca söner.
       part.glow.strength.value = 0.7 * (1 - THREE.MathUtils.smoothstep(flight, 0.25, 0.95));
     }
-    if (landed === this.parts.length) this.finishIntro();
+    if (landed === this.parts.length) this.finishIntro(true);
   }
 
   /**
    * Süren açılışı hemen bitirir: parçalar yerinde, malzemeler normal.
    * Kullanıcı açılış sürerken bir şey yaparsa (dokunma, X-ışını, ayırma)
    * açılış onu ezmesin diye her komut önce bunu çağırır. Kamera son
-   * kadraja yolda; kesen komut kendi hareketini normal hızda yapsın.
+   * kadraja yolda: açılış kendi bittiyse ([natural]) süzülmesine dokunulmaz;
+   * bir komut kestiyse o komut kendi hareketini normal hızda yapsın.
    */
-  private finishIntro(): void {
+  private finishIntro(natural = false): void {
     const intro = this.intro;
     if (!intro) return;
     this.intro = null;
-    this.settleToken++;
-    this.controls.smoothTime = 0.35;
+    if (!natural) {
+      this.settleToken++;
+      this.controls.smoothTime = 0.35;
+    }
     for (const part of this.parts) pose(part, this.explodeValue);
     this.refreshMaterials();
+    // Açılış sürerken tuvalin genişliği değiştiyse kadraj eski en-boy
+    // oranına göre kalmasın.
+    if (this.refitPending) {
+      this.refitPending = false;
+      this.refit();
+    }
     intro.done();
   }
 
@@ -834,7 +845,11 @@ export class NayaViewer {
 
   /** Kamerayı yönünü değiştirmeden modelin şimdiki hâline sığdırır. */
   private refit(): void {
-    if (!this.model || this.intro) return;
+    if (!this.model) return;
+    if (this.intro) {
+      this.refitPending = true;
+      return;
+    }
     const box = this.isolated
       ? new THREE.Box3().setFromObject(this.isolated.node)
       : this.boxAt(this.explodeTarget);
