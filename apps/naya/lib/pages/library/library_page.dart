@@ -236,6 +236,7 @@ class _Header extends ConsumerWidget {
             ),
             const SizedBox(width: NayaSpace.xs),
           ],
+          // Misafirse giriş, giriş yapılmışsa hesap ayarları açılır.
           Tooltip(
             message: account == null
                 ? 'Giriş yap'
