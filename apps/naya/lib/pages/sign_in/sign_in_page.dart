@@ -27,6 +27,7 @@ class _SignInPageState extends ConsumerState<SignInPage> {
   final _email = TextEditingController();
   final _password = TextEditingController();
   final _confirm = TextEditingController();
+  final _sheet = DraggableScrollableController();
   var _register = false;
 
   /// Geniş ↔ dar düzen değişince form yeniden kurulmasın (odak kalsın).
@@ -40,6 +41,7 @@ class _SignInPageState extends ConsumerState<SignInPage> {
     _email.dispose();
     _password.dispose();
     _confirm.dispose();
+    _sheet.dispose();
     super.dispose();
   }
 
@@ -119,18 +121,28 @@ class _SignInPageState extends ConsumerState<SignInPage> {
           // sayfa: tutamaçtan yukarı çekince form büyür, aşağı itince sahne
           // görünür. Geri düğmesi ve logo sahnenin üstünde; sahne görünen
           // alana sığar, alt sayfa yalnız formu taşır.
-          const sheet = 0.62;
+          // Form ilk açılışta düğmesiyle birlikte görünsün; sahne üstte
+          // bir bant.
+          const sheet = 0.74;
           // En üste çekilince de geri düğmesi ve logo açıkta kalsın.
           final top = MediaQuery.paddingOf(context).top + NayaSpace.md + 56;
           final most = math.max(sheet, 1 - top / box.maxHeight);
           return Stack(
             children: [
-              Positioned(
-                left: 0,
-                right: 0,
-                top: 0,
-                height: box.maxHeight * (1 - sheet) + 28,
-                child: const _Scene(compact: true),
+              // Sahne alt sayfanın açıkta bıraktığı yeri doldurur; sayfa
+              // sürüklenince onunla büyüyüp küçülür, arada boşluk kalmaz.
+              ListenableBuilder(
+                listenable: _sheet,
+                builder: (context, _) {
+                  final extent = _sheet.isAttached ? _sheet.size : sheet;
+                  return Positioned(
+                    left: 0,
+                    right: 0,
+                    top: 0,
+                    height: box.maxHeight * (1 - extent) + 28,
+                    child: const _Scene(compact: true),
+                  );
+                },
               ),
               Positioned(
                 left: 0,
@@ -151,6 +163,7 @@ class _SignInPageState extends ConsumerState<SignInPage> {
                 ),
               ),
               DraggableScrollableSheet(
+                controller: _sheet,
                 initialChildSize: sheet,
                 minChildSize: 0.5,
                 maxChildSize: most,
@@ -619,10 +632,16 @@ class _SceneState extends State<_Scene> with SingleTickerProviderStateMixin {
                   return Stack(
                     fit: StackFit.expand,
                     children: [
-                      Center(
-                        child: NayaEmblem(
-                          size: widget.compact ? 96 : 168,
-                          gap: 0.5 + 0.5 * math.sin(t * math.pi * 4),
+                      // Telefonda sahne alt sayfayla büyüyüp küçülür; Λ
+                      // bandın yüksekliğine göre ölçeklenir.
+                      LayoutBuilder(
+                        builder: (context, box) => Center(
+                          child: NayaEmblem(
+                            size: widget.compact
+                                ? (box.maxHeight * 0.3).clamp(48.0, 120.0)
+                                : 168,
+                            gap: 0.5 + 0.5 * math.sin(t * math.pi * 4),
+                          ),
                         ),
                       ),
                       if (!widget.compact)
@@ -632,15 +651,16 @@ class _SceneState extends State<_Scene> with SingleTickerProviderStateMixin {
                   );
                 },
               ),
-              Positioned(
-                left: NayaSpace.xl,
-                // Telefonda alt sayfanın yuvarlak kenarı sahnenin altını örter.
-                bottom: widget.compact ? 28 + NayaSpace.lg : NayaSpace.xl,
-                child: TechLabel(
-                  'S1000D · 3B teşhis · bakım',
-                  color: c.textMuted,
+              // Telefonda bant dar; etiket Λ'ya biniyordu.
+              if (!widget.compact)
+                Positioned(
+                  left: NayaSpace.xl,
+                  bottom: NayaSpace.xl,
+                  child: TechLabel(
+                    'S1000D · 3B teşhis · bakım',
+                    color: c.textMuted,
+                  ),
                 ),
-              ),
             ],
           ),
         ),
