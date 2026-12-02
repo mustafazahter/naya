@@ -2,9 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../entities/product/product.dart';
 import '../entities/product/product_library.dart';
-import '../pages/book/book_page.dart';
 import '../pages/data_module/data_module_page.dart';
 import '../pages/history/history_page.dart';
 import '../pages/import/import_page.dart';
@@ -39,14 +37,6 @@ abstract final class AppRoutes {
     },
   ).toString().replaceFirst(RegExp(r'\?$'), '');
   static String history(String productId) => '/urun/$productId/gecmis';
-
-  /// Kitap görünümü. Çalışma alanının altında değil: açılınca 3D model
-  /// yüklenmez.
-  static String book(String productId) => '/kitap/$productId';
-
-  /// Ürün kartına basınca açılan yer.
-  static String open(Product product) =>
-      product.opensAsBook ? book(product.id) : workspace(product.id);
   static String module(String productId, String dmc) =>
       '/urun/$productId/dm/${Uri.encodeComponent(dmc)}';
   static String part(String productId, String partId) =>
@@ -67,7 +57,7 @@ GoRouter buildRouter({String initialLocation = AppRoutes.library}) {
         pageBuilder: (context, state) => _page(
           state,
           LibraryPage(
-            onOpen: (product) => context.go(AppRoutes.open(product)),
+            onOpen: (product) => context.go(AppRoutes.workspace(product.id)),
             onOpenSettings: () => context.push(AppRoutes.settings),
             onSignIn: () => context.push(AppRoutes.signIn),
             onImport: () => context.push(AppRoutes.import),
@@ -81,26 +71,11 @@ GoRouter buildRouter({String initialLocation = AppRoutes.library}) {
             pageBuilder: (context, state) => _page(
               state,
               ImportPage(
-                onOpen: (product) => context.go(AppRoutes.open(product)),
+                onOpen: (product) =>
+                    context.go(AppRoutes.workspace(product.id)),
                 onSignIn: () => context.push(AppRoutes.signIn),
               ),
             ),
-          ),
-          GoRoute(
-            path: 'kitap/:id',
-            pageBuilder: (context, state) {
-              final id = state.pathParameters['id']!;
-              return _page(
-                state,
-                BookPage(
-                  productId: id,
-                  onOpenModule: (dmc) =>
-                      context.push(AppRoutes.module(id, dmc)),
-                  // Push: geri dönünce kitaba gelinir.
-                  onOpenModel: () => context.push(AppRoutes.workspace(id)),
-                ),
-              );
-            },
           ),
           GoRoute(
             path: 'giris',

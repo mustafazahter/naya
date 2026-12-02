@@ -8,7 +8,8 @@ import '../../shared/platform/model_cache.dart';
 /// Ürünün modelini önceden indirir; karta dokununca beklenmesin.
 void prefetchModel(ApiClient api, Product product) {
   final path = product.modelPath;
-  if (path == null) return;
+  // Kitap gösterilen üründe model hiç açılmıyor; indirmeye gerek yok.
+  if (path == null || product.showsBook) return;
   ModelCache.instance.prefetch(
     api,
     product.id,

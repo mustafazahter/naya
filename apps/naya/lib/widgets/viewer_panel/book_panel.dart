@@ -3,42 +3,40 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:naya_s1000d/naya_s1000d.dart';
 
 import '../../entities/product/product_content.dart';
-import '../../entities/product/product_library.dart';
 import '../../shared/ui/blueprint_backdrop.dart';
 import '../../shared/ui/components.dart';
 import '../../shared/ui/theme.dart';
 import '../../shared/ui/tokens.dart';
 
-/// İçe aktarılan bir S1000D paketinin kitap görünümü: yayının (PM)
+/// Çalışma alanında 3D modelin yerinde duran kitap: yayının (PM)
 /// içindekiler ve veri modülleri.
 ///
-/// Arızası olmayan içe aktarmalar burada açılır. Böyle bir pakette 3D model
-/// sistem ağacından üretilmiş kutulardan ibaret; okunacak olan içerik.
-/// Şematik model yine de üstteki düğmeyle açılabilir.
-class BookPage extends ConsumerWidget {
-  const BookPage({
+/// İçe aktarılan ve arızası olmayan pakette kullanılır. S1000D'de 3D model
+/// yok; içe aktarmada sistem ağacından üretilen kutular böyle bir pakette
+/// bir şey anlatmaz, okunacak olan içerik. Sohbet yanında aynen çalışır.
+class BookPanel extends ConsumerWidget {
+  const BookPanel({
     super.key,
     required this.productId,
+    required this.title,
     required this.onOpenModule,
-    required this.onOpenModel,
+    this.onBack,
   });
 
   final String productId;
+  final String title;
   final ValueChanged<String> onOpenModule;
-
-  /// Çalışma alanını (şematik 3D model ve sohbet) açar.
-  final VoidCallback onOpenModel;
+  final VoidCallback? onBack;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final content = ref.watch(productContentProvider(productId));
     final publication = ref.watch(publicationProvider(productId));
-    final product = ref.watch(productLibraryProvider).value?.byId(productId);
     final body = switch ((content, publication)) {
       (AsyncData(value: final c), AsyncData(value: final pm)) => _Contents(
         content: c,
         publication: pm,
-        title: product?.title ?? pm?.title ?? productId,
+        title: title,
         onOpenModule: onOpenModule,
       ),
       (AsyncError(), _) || (_, AsyncError()) => Center(
@@ -55,37 +53,30 @@ class BookPage extends ConsumerWidget {
       ),
       _ => const Center(child: CircularProgressIndicator()),
     };
-    return Scaffold(
-      body: Stack(
+    return ClipRect(
+      child: Stack(
         children: [
           const Positioned.fill(child: BlueprintBackdrop(height: 460)),
           SafeArea(
             bottom: false,
+            right: false,
             child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(
-                    NayaSpace.md,
-                    NayaSpace.md,
-                    NayaSpace.gutter,
-                    0,
+                if (onBack != null)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      NayaSpace.md,
+                      NayaSpace.md,
+                      NayaSpace.gutter,
+                      0,
+                    ),
+                    child: RoundIconButton(
+                      icon: Icons.arrow_back,
+                      tooltip: 'Geri',
+                      onPressed: onBack,
+                    ),
                   ),
-                  child: Row(
-                    children: [
-                      RoundIconButton(
-                        icon: Icons.arrow_back,
-                        tooltip: 'Geri',
-                        onPressed: () => Navigator.of(context).maybePop(),
-                      ),
-                      const Spacer(),
-                      RoundIconButton(
-                        icon: Icons.view_in_ar_outlined,
-                        tooltip: 'Şematik 3D modeli aç',
-                        onPressed: onOpenModel,
-                      ),
-                    ],
-                  ),
-                ),
                 Expanded(child: body),
               ],
             ),
@@ -168,8 +159,8 @@ class _Contents extends StatelessWidget {
             ),
             const SizedBox(height: NayaSpace.lg),
             Text(
-              'Bu pakette arıza bulma modülü ve gerçek 3D model yok; '
-              'içerik kitap olarak açıldı.',
+              'Bu pakette 3D model ve arıza bulma modülü yok; içerik kitap '
+              'olarak gösteriliyor. Soru sormak için sohbeti kullan.',
               style: context.text.body.copyWith(color: c.textSecondary),
             ),
             const SizedBox(height: NayaSpace.xxl),
