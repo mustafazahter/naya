@@ -249,6 +249,30 @@ void main() {
       );
     });
 
+    test('adı DM gibi ama kökü başka XML atlanıyor, pakete girmiyor', () {
+      // Data Dictionary'deki gibi: yorum ve DOCTYPE'tan sonra başka kök.
+      const parca =
+          '<?xml version="1.0"?>\n<!-- <dmodule> değil -->\n'
+          '<!DOCTYPE applicRef [<!ENTITY x "y">]>\n'
+          '<applicRef applicIdentValue="a"/>';
+      const pmParca = '<?xml version="1.0"?><s:warningRef xmlns:s="x"/>';
+      final result = importS1000dFiles({
+        _name('DA1-00-00', '040'): _dm('DA1-00-00', '040', 'Fren'),
+        'DMC-S1000D-A-00-80-0000-00A-024C-D_01-06.xml': utf8.encode(parca),
+        'PMC-S1000D-00001-00.xml': utf8.encode(pmParca),
+      });
+      expect(result.report.dataModules, 1);
+      expect(result.report.unreadable, isEmpty);
+      expect(result.report.skipped, [
+        'DMC-S1000D-A-00-80-0000-00A-024C-D_01-06.xml',
+        'PMC-S1000D-00001-00.xml',
+      ]);
+      expect(
+        result.file.entries.keys.where((k) => k.contains('S1000D')),
+        isEmpty,
+      );
+    });
+
     test('okunamayan DM rapora yazılıyor, diğerleri alınıyor', () {
       final result = importS1000dFiles({
         _name('DA1-00-00', '040'): _dm('DA1-00-00', '040', 'Fren'),
