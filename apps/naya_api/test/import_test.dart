@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
@@ -136,6 +137,47 @@ void main() {
     expect(
       (await readJson(response))['error'],
       containsPair('code', 'no_modules'),
+    );
+  });
+
+  test('50 MB üstü zip: PDF atlanıyor, iç zip içe aktarılıyor', () async {
+    // Resmi S1000D dağıtımının biçimi: standardın PDF'i yanında örnek
+    // veriler iç zip'te. Rastgele bayt sıkışmaz, zip 60 MB'ı geçer.
+    final random = Random(7);
+    final pdf = Uint8List(60 * 1024 * 1024);
+    for (var i = 0; i < pdf.length; i++) {
+      pdf[i] = random.nextInt(256);
+    }
+    final archive = Archive()
+      ..add(ArchiveFile.bytes('S1000D Issue 7.pdf', pdf))
+      ..add(ArchiveFile.bytes('Bike Samples.zip', bikeZip));
+    final zip = ZipEncoder().encodeBytes(archive);
+    expect(zip.length, greaterThan(60 * 1024 * 1024));
+
+    final enes = await server.register('enes@ornek.com');
+    final response = await importZip(zip, enes);
+    expect(response.statusCode, 201);
+    final report = (await readJson(response))['report']! as Map;
+    expect(report['dataModules'], 97);
+    expect(report['skipped'], contains('S1000D Issue 7.pdf'));
+
+    // .naya yüklemesinde sınır 50 MB'ta kalıyor.
+    final upload = await server.send(
+      'POST',
+      '/api/library/',
+      bytes: zip,
+      token: enes,
+    );
+    expect(upload.statusCode, 413);
+  });
+
+  test('100 MB üstü zip 413', () async {
+    final enes = await server.register('enes@ornek.com');
+    final response = await importZip(Uint8List(101 * 1024 * 1024), enes);
+    expect(response.statusCode, 413);
+    expect(
+      (await readJson(response))['error'],
+      containsPair('message', 'Dosya 100 MB’tan büyük olamaz.'),
     );
   });
 }

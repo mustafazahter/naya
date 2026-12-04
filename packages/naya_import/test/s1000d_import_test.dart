@@ -219,6 +219,36 @@ void main() {
       expect(readZip(zip).files, hasLength(2));
     });
 
+    test('iç zip açılıyor, büyük S1000D dışı dosya sınıra sayılmıyor', () {
+      final inner = _zip({
+        'ornek/${_name('DA1-00-00', '040')}': _dm('DA1-00-00', '040', 'Fren'),
+        'BENIOKU.txt': utf8.encode('merhaba'),
+        'derin.zip': _zip({'x.txt': utf8.encode('x')}),
+      });
+      final zip = _zip({
+        'standart.pdf': List.filled(5000, 7),
+        'Bike Samples.zip': inner,
+      });
+      final read = readZip(zip, maxEntryBytes: 4000);
+      expect(read.files.keys, [_name('DA1-00-00', '040')]);
+      expect(read.skipped.toSet(), {
+        'standart.pdf',
+        'Bike Samples.zip/BENIOKU.txt',
+        'Bike Samples.zip/derin.zip',
+      });
+      expect(importS1000dZip(zip).report.dataModules, 1);
+
+      Matcher code(String c) =>
+          throwsA(isA<ImportException>().having((e) => e.code, 'code', c));
+      // İç zip'in kendisi ve içindekiler de sınırlara sayılıyor.
+      expect(() => readZip(zip, maxEntryBytes: 100), code('too_large'));
+      expect(() => readZip(zip, maxFiles: 4), code('too_many_files'));
+      expect(
+        () => readZip(_zip({'bozuk.zip': utf8.encode('zip değil')})),
+        code('invalid_zip'),
+      );
+    });
+
     test('okunamayan DM rapora yazılıyor, diğerleri alınıyor', () {
       final result = importS1000dFiles({
         _name('DA1-00-00', '040'): _dm('DA1-00-00', '040', 'Fren'),

@@ -5,9 +5,13 @@ import 'package:file_picker/file_picker.dart';
 import '../../entities/product/product.dart';
 import '../../shared/api/api_client.dart';
 
-/// Sunucunun kabul ettiği en büyük dosya; daha büyüğünü yüklemeye
+/// Sunucunun kabul ettiği en büyük `.naya`; daha büyüğünü yüklemeye
 /// başlamadan söyleriz (`LibraryService.maxFileBytes`).
 const maxPackageBytes = 50 * 1024 * 1024;
+
+/// Sunucunun kabul ettiği en büyük S1000D zip'i
+/// (`LibraryService.maxZipBytes`).
+const maxZipBytes = 100 * 1024 * 1024;
 
 /// Seçilen dosya: S1000D zip'i ya da daha önce dışa aktarılmış `.naya`.
 class PickedPackage {
@@ -32,14 +36,16 @@ Future<PickedPackage?> pickPackage() async {
       'Yalnız .zip (S1000D dosyaları) ya da .naya dosyası içe aktarılabilir.',
     );
   }
+  final limit = lower.endsWith('.zip') ? maxZipBytes : maxPackageBytes;
+  final tooLarge = ImportFailure(
+    'Dosya ${limit ~/ (1024 * 1024)} MB’tan büyük olamaz.',
+  );
   final size = file.lengthSync() ?? await file.length();
-  if (size != null && size > maxPackageBytes) throw _tooLarge;
+  if (size != null && size > limit) throw tooLarge;
   final bytes = await file.readAsBytes();
-  if (bytes.length > maxPackageBytes) throw _tooLarge;
+  if (bytes.length > limit) throw tooLarge;
   return PickedPackage(name, bytes);
 }
-
-const _tooLarge = ImportFailure('Dosya 50 MB’tan büyük olamaz.');
 
 /// Kullanıcıya olduğu gibi gösterilecek içe aktarma hatası.
 class ImportFailure implements Exception {
