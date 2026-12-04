@@ -208,8 +208,8 @@ class _ChooseCard extends StatelessWidget {
         ),
         const SizedBox(height: NayaSpace.md),
         Text(
-          '.zip (S1000D dosyaları) ya da daha önce indirilmiş .naya · '
-          'en çok 50 MB',
+          '.zip (S1000D dosyaları, en çok 100 MB) ya da daha önce '
+          'indirilmiş .naya (en çok 50 MB)',
           textAlign: TextAlign.center,
           style: context.text.small,
         ),

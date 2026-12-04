@@ -93,10 +93,10 @@ class LibraryRoutes {
 
     final declared = request.contentLength;
     if (declared != null && declared > LibraryService.maxFileBytes) {
-      return _tooLarge();
+      return _tooLarge(LibraryService.maxFileBytes);
     }
-    final bytes = await _readBody(request);
-    if (bytes == null) return _tooLarge();
+    final bytes = await _readBody(request, LibraryService.maxFileBytes);
+    if (bytes == null) return _tooLarge(LibraryService.maxFileBytes);
     if (bytes.isEmpty) {
       return jsonError(400, 'bad_request', 'Gövdede bir .naya dosyası yok.');
     }
@@ -117,11 +117,11 @@ class LibraryRoutes {
     if (user == null) return unauthorized();
 
     final declared = request.contentLength;
-    if (declared != null && declared > LibraryService.maxFileBytes) {
-      return _tooLarge();
+    if (declared != null && declared > LibraryService.maxZipBytes) {
+      return _tooLarge(LibraryService.maxZipBytes);
     }
-    final bytes = await _readBody(request);
-    if (bytes == null) return _tooLarge();
+    final bytes = await _readBody(request, LibraryService.maxZipBytes);
+    if (bytes == null) return _tooLarge(LibraryService.maxZipBytes);
     if (bytes.isEmpty) {
       return jsonError(400, 'bad_request', 'Gövdede bir zip dosyası yok.');
     }
@@ -187,13 +187,13 @@ class LibraryRoutes {
     };
   }
 
-  /// Gövdeyi en fazla 50 MB okur; aşarsa `null`. `Content-Length` hiç
+  /// Gövdeyi en fazla [limit] bayt okur; aşarsa `null`. `Content-Length` hiç
   /// gönderilmese de sınır böylece korunur.
-  static Future<Uint8List?> _readBody(Request request) async {
+  static Future<Uint8List?> _readBody(Request request, int limit) async {
     final builder = BytesBuilder(copy: false);
     await for (final chunk in request.read()) {
       builder.add(chunk);
-      if (builder.length > LibraryService.maxFileBytes) return null;
+      if (builder.length > limit) return null;
     }
     return builder.takeBytes();
   }
@@ -260,6 +260,9 @@ class LibraryRoutes {
 
   static Response _missing() => notFound('Kütüphanede böyle bir dosya yok.');
 
-  static Response _tooLarge() =>
-      jsonError(413, 'too_large', 'Dosya 50 MB’tan büyük olamaz.');
+  static Response _tooLarge(int limit) => jsonError(
+    413,
+    'too_large',
+    'Dosya ${limit ~/ (1024 * 1024)} MB’tan büyük olamaz.',
+  );
 }

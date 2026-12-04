@@ -75,6 +75,12 @@ class LibraryService {
   /// sınırı koyuyoruz; Komuta'daki disk 10 GB.
   static const maxFileBytes = 50 * 1024 * 1024;
 
+  /// İçe aktarılan S1000D zip'i daha büyük olabilir: resmi dağıtım
+  /// (`S1000D Issue 7.zip`, 63 MB) standardın PDF'ini de taşıyor. PDF gibi
+  /// S1000D olmayan dosyalar açılmadan atlanır; oluşan `.naya` yine
+  /// [maxFileBytes] altında olmalı.
+  static const maxZipBytes = 100 * 1024 * 1024;
+
   static const _cacheSize = 4;
   final _openFiles = <String, NayaFile>{};
   static final _random = Random.secure();
