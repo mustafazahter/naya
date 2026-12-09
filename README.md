@@ -10,9 +10,17 @@
   </picture>
 </h1>
 
-S1000D teknik dokümanlarını 3D modellerle birleştiren, yapay zekâ destekli arıza teşhis ve bakım uygulaması. Flutter ile yazılıyor, web ve Android'de çalışıyor.
+S1000D teknik dokümanlarını 3D modellerle birleştiren, yapay zekâ destekli arıza teşhis ve bakım uygulaması. Flutter ile yazıldı, web ve Android'de çalışır.
 
-Malatya Turgut Özal Üniversitesi, Bilgisayar Mühendisliği Bölümü, Mobil Programlama dersi dönem projesi. Detaylı rapor için [Proje Ön Raporu.pdf](Proje%20Ön%20Raporu.pdf), genel plan için [PLAN.md](PLAN.md) dosyasına bakabilirsiniz.
+**Canlı:** [naya-3a2520b2.edge-5.komuta.app](https://naya-3a2520b2.edge-5.komuta.app)
+
+Malatya Turgut Özal Üniversitesi, Bilgisayar Mühendisliği Bölümü, Mobil Programlama dersi dönem projesi.
+
+| Belge | İçerik |
+| --- | --- |
+| [Proje Ön Raporu.pdf](Proje%20Ön%20Raporu.pdf) | Problem, tasarım, mimari, veritabanı, yapay zekâ hattı, görev dağılımı |
+| [Proje Bitirme Raporu.pdf](Proje%20Bitirme%20Raporu.pdf) | Teslim edilen sistem, şablonlar, test ve performans sonuçları, sınırlamalar |
+| [PLAN.md](PLAN.md) | Genel plan |
 
 ## Proje hakkında
 
@@ -33,14 +41,14 @@ Sıradan bir kullanıcı ise sorunu parça adıyla değil belirtiyle anlatır: "
 | Başlık | Bu projede |
 | --- | --- |
 | Platform | Flutter ile tek kod tabanı: web ve Android |
-| Hazır şablonlar | Bisiklet, araba (Corolla 1996 AE101), tank, savaş uçağı |
-| İçe aktarma | Dışarıdan gelen S1000D dosyalarının `.zip` olarak yüklenip taranması |
-| Yapay zekâ | Olasılık için Jev, anlatım için DeepSeek Flash; ikisi de OpenRouter üzerinden |
+| Hazır şablonlar | Dağ bisikleti, Toyota Corolla 1996, Leopard 2A6, F-16F Block 60 |
+| İçe aktarma | Dışarıdan gelen S1000D dosyalarının `.zip` olarak yüklenip `.naya`'ya çevrilmesi |
+| Yapay zekâ | Olasılık için Jev, anlatım için sohbet modeli (varsayılan DeepSeek Flash); ikisi de OpenRouter üzerinden, kullanıcının kendi anahtarıyla |
 | Kapsam dışı | Gerçek askeri teknik veri. Şablonlar açık kaynak modeller ve genel bakım bilgisiyle hazırlanır |
 
 ### Nasıl çalışır
 
-NAYA iki yönlü çalışır. Bir tarafta bizim hazırladığımız hazır şablonlar var: S1000D dokümanları, parçalara ayrılmış bir 3D model ve her parçanın görevini, bölgesini, arızalarını anlatan eşleşme dosyaları birlikte gelir. Diğer tarafta kullanıcının dışarıdan getirdiği S1000D dosyaları var: `.zip` olarak yüklenir, uygulama modülleri tanır, parça ağacını çıkarır; modeli olmayan içerik için sistem ağacından şematik bir görünüm üretilir. İkisi de aynı kütüphanede, aynı arayüzle açılır.
+NAYA iki yönlü çalışır. Bir tarafta bizim hazırladığımız hazır şablonlar var: S1000D dokümanları, parçalara ayrılmış bir 3D model ve her parçanın görevini, bölgesini, arızalarını anlatan eşleşme dosyaları birlikte gelir. Diğer tarafta kullanıcının dışarıdan getirdiği S1000D dosyaları var: `.zip` olarak yüklenir, uygulama modülleri tanır, parça ağacını çıkarır; modeli olmayan içerik için sistem ağacından şematik bir 3D görünüm üretilir. Arıza bilgisi de olmayan paketler modelin yerinde kitap görünümüyle açılır: yayının bölümleri ve modülleri, yanında sohbet. İkisi de aynı kütüphanede, aynı arayüzle açılır.
 
 Model sayfasında üstte 3D model, altta sohbet durur. Kullanıcı modeli döndürebilir, parçalarına ayırabilir, tek bir parçayı yalıtabilir. Sorununu yazdığında model parçaları tarar, olası parçaları olasılığa göre parlatır ve kamera en olası parçaya gider. Parçaya dokununca işlevi, arızaları ve tamir prosedürü açılır.
 
@@ -82,19 +90,19 @@ flowchart LR
   api --> files[".naya dosyaları"]
   api -- "şifreli anahtar" --> router["OpenRouter"]
   router --> jev["Jev"]
-  router --> chat["DeepSeek Flash"]
+  router --> chat["Sohbet modeli"]
 ```
 
 - **İstemci:** Flutter, Feature-Sliced Design'a uyarlanmış katmanlarla (`app → pages → widgets → features → entities → shared`). Durum yönetimi Riverpod, yönlendirme go_router. 3D sahne iki platformda da aynı three.js kodu; web'de iframe, Android'de WebView içinde çalışır. Flutter tarafı görüntüleyiciyle küçük bir mesaj köprüsü üzerinden konuşur: `load`, `scan`, `highlight`, `explode`, `focus`, `isolate`, `xray`, `reset` ve geri yönde `partTap`.
 - **Sunucu:** Dart ile yazılmış `naya_api`. API'yi ve web derlemesini aynı servis sunar. Hesaplar, kütüphane, `.naya` yükleme ve indirme, yapay zekâ çağrıları buradan geçer.
 - **Veri:** tek bir SQLite dosyası (WAL modu, FTS5 ile tam metin arama, günlük yedek). Şema drift ile Dart kodunda tanımlı. Şifreler Argon2id, token'lar SHA-256, OpenRouter anahtarı AES-GCM ile saklanır; anahtar tarayıcıya geri dönmez.
-- **Yayın:** Komuta üzerinde tek servis ve 10 GB disk, aylık yaklaşık 11 dolar. Docker yalnız yayın için; geliştirirken `dart run` ve `flutter run` yeterli.
+- **Yayın:** Komuta üzerinde tek servis; `main`'e her birleştirmede kendiliğinden yeniden yayınlanır. Docker yalnız yayın için; geliştirirken `dart run` ve `flutter run` yeterli.
 
 `naya_format` ve `naya_s1000d` saf Dart olduğu için uygulama, sunucu ve komut satırı aracı aynı kodu kullanır.
 
 ### Teşhis ve yapay zekâ
 
-Olasılığı sohbet modeline hesaplatmak her seferinde farklı sonuç verir. Bu yüzden iki model ayrı işler yapar: Jev belirtileri kalibre olasılıklara çevirir, DeepSeek Flash sonucu insan diliyle anlatır. Bir teşhis mesajı sırayla şu adımlardan geçer:
+Olasılığı sohbet modeline hesaplatmak her seferinde farklı sonuç verir. Bu yüzden iki model ayrı işler yapar: Jev belirtileri kalibre olasılıklara çevirir, sohbet modeli sonucu insan diliyle anlatır. Bir teşhis mesajı sırayla şu adımlardan geçer:
 
 1. **Niyet:** teşhis mi, tamir mi, parça bilgisi mi, genel soru mu.
 2. **Yeterlilik:** belirtiler bir parça seçmeye yetiyor mu; yetmiyorsa kullanıcıya soru sorulur.
@@ -120,29 +128,26 @@ Jev'e yalnız ürün bilgisi, parça açıklamaları, bilinen belirtiler ve kull
 
 ### Çalışma şekli
 
-Proje Kanban yaklaşımlı artımlı bir modelle, iki kişi sırayla çalışarak ilerliyor. Her adımın görevleri ikimize bölünür; biri kendi kısmını bitirip devrettiğinde sıra diğerine geçer. Her görev kendi dalında yapılır (`sahip/görev-id-kısa-ad`), her görev için ayrı PR açılır ve review olmadan hiçbir şey `main`'e girmez.
+Proje Kanban yaklaşımlı artımlı bir modelle, iki kişi sırayla çalışarak ilerledi. Her adımın görevleri ikiye bölündü; biri kendi kısmını bitirip devrettiğinde sıra diğerine geçti. Her görev kendi dalında (`sahip/görev-id-kısa-ad`) ve kendi PR'ında yapıldı; kod incelemesi ve onaydan sonra `main`'e alındı.
 
 | Adım | Tarih | Mustafa Zahter | Enes Yeniçırak |
 | --- | --- | --- | --- |
-| 1. Kurulum ve format | 2–4 Kasım | Monorepo iskeleti, `.naya` v1, ilk tasarım | Flutter ve Android ortamı, CI, format testleri |
-| 2. S1000D ve görüntüleyici | 5–7 Kasım | S1000D ayrıştırıcı, three.js görüntüleyici ve köprü | Uygulama iskeleti, ayrıştırıcı testleri |
-| 3. Sunucu ve ilk şablon | 9–11 Kasım | Bisiklet şablonu, görüntüleyici efektleri | `naya_api`, model sayfası |
-| 4. Yapay zekâ ve teşhis | 12–14 Kasım | Yapay zekâ hattı, teşhis ve tarama bağlantısı | Ayarlar, sohbet, geçmiş; Komuta yayını |
-| 5. Şablonlar ve içe aktarma | 16–18 Kasım | Araba, tank ve uçak şablonları | ZIP içe aktarma ve dışa aktarma, uçtan uca test |
-| 6. Cila ve teslim | 19–20 Kasım | Tasarım kalite turu | Performans ve erişilebilirlik |
+| 1. Kurulum ve format | 30 Ekim – 4 Kasım | Monorepo, `.naya` v1, ilk tasarım | Flutter ve Android ortamı, CI, format testleri |
+| 2. S1000D ve görüntüleyici | 7–10 Kasım | S1000D ayrıştırıcı, three.js görüntüleyici ve köprü | Uygulama iskeleti, ayrıştırıcı testleri |
+| 3. Sunucu ve ilk şablon | 10–14 Kasım | Bisiklet şablonu, görüntüleyici efektleri | `naya_api`, çalışma alanı ekranı |
+| 4. Yapay zekâ ve teşhis | 13–23 Kasım | Yapay zekâ hattı, teşhis ve tarama | Giriş, ayarlar, sohbet, geçmiş, Dockerfile |
+| 5. Şablonlar ve içe aktarma | 23–26 Kasım | Corolla, Leopard ve F-16 şablonları, Komuta yayını | ZIP içe aktarma, uçtan uca test |
+| 6. Son düzenlemeler ve teslim | 26 Kasım – 8 Aralık | Arayüz yenileme, açılış ekranı, kitap görünümü | Önbellek, performans, erişilebilirlik |
 
-Rapor ve sunumu birlikte hazırlıyoruz. Son teslim 13 Aralık 2026; 20 Kasım'dan sonrası tampon.
+### Teslim edilenler
 
-### Beklenen çıktılar
-
-- Web ve Android'de çalışan NAYA uygulaması
-- Dört hazır şablon ve `.naya` formatı v1
+- Web ve Android'de çalışan NAYA uygulaması; misafir, kullanıcı ve admin rolleri
+- Dört hazır şablon: 635 S1000D veri modülü, 438 eşlenmiş parça, 373 arıza
+- `.naya` formatı v1: JSON Schema'lar, bütünlük denetimi, komut satırı aracı
 - Yayında bir sunucu ve web adresi
-- Adım adım geliştirme dokümanları
+- 611 otomatik test
 
 İleride NAYA bir paylaşım platformuna dönüşebilir: herkes kendi `.naya` dosyasını hazırlayıp yükler, diğer kullanıcılar bunları keşfeder ve geliştirir.
-
-> Detaylı rapor için buraya bakabilirsiniz: [Proje Ön Raporu.pdf](Proje%20Ön%20Raporu.pdf). Veritabanı tabloları, Jev isteğinin içi, olasılık örnekleri, ekranlar, riskler ve görev dağılımının tamamı orada.
 
 ## Dizinler
 
@@ -153,6 +158,7 @@ Rapor ve sunumu birlikte hazırlıyoruz. Son teslim 13 Aralık 2026; 20 Kasım'd
 | `packages/naya_format` | `.naya` okuma, yazma, doğrulama |
 | `packages/naya_s1000d` | S1000D ayrıştırma |
 | `packages/naya_diagnosis` | Teşhis akışı |
+| `packages/naya_import` | S1000D zip'ini `.naya`'ya çeviren içe aktarıcı |
 | `packages/viewer_web` | three.js görüntüleyici (TypeScript) |
 | `templates/src` | Şablon kaynakları: modeller ve onları hazırlayan betikler |
 | `tools/naya_cli` | `naya pack / unpack / validate / import` |
