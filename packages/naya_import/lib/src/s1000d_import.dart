@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:naya_format/naya_format.dart';
@@ -105,10 +106,27 @@ ImportResult importS1000dZip(List<int> zipBytes, {DateTime? now}) {
 
 /// [importS1000dZip]'in zip açılmış hali: dosya adı → içerik.
 ImportResult importS1000dFiles(
-  Map<String, List<int>> files, {
+  Map<String, List<int>> allFiles, {
   List<String> skipped = const [],
   DateTime? now,
 }) {
+  // Adı DM gibi ama içi başka bir şey olan XML'ler okunamayan değil,
+  // atlanan: resmi dağıtımın Data Dictionary'si her öğe için
+  // `DMC-S1000D-…xml` adlı bir parça (`applicRef`, `deliveryListItem`…)
+  // veriyor. Kökü okunamayan (bozuk) dosya yine okunamayanlara düşer.
+  final files = <String, List<int>>{};
+  final notModules = <String>[];
+  for (final e in allFiles.entries) {
+    final expected = _expectedRoot(e.key);
+    final root = expected == null ? null : _rootElementName(e.value);
+    if (root != null && root != expected) {
+      notModules.add(e.key);
+    } else {
+      files[e.key] = e.value;
+    }
+  }
+  skipped = [...skipped, ...notModules];
+
   final csdb = Csdb.read(files);
   if (csdb.dataModules.isEmpty) {
     throw ImportException(
@@ -249,4 +267,29 @@ int _descendants(List<Part> parts, String id) {
     count += 1 + _descendants(parts, p.id);
   }
   return count;
+}
+
+/// Dosya adına göre beklenen kök eleman; XML olmayan (çizim) için null.
+String? _expectedRoot(String name) {
+  final upper = name.toUpperCase();
+  if (!upper.endsWith('.XML')) return null;
+  if (upper.startsWith('DMC-')) return 'dmodule';
+  if (upper.startsWith('PMC-')) return 'pm';
+  if (upper.startsWith('DML-')) return 'dml';
+  return null;
+}
+
+/// Kök elemanın yerel adı; bütün belgeyi ayrıştırmadan, ilk 64 KB'tan.
+/// Bulunamazsa null.
+String? _rootElementName(List<int> bytes) {
+  // 64 KB sınırı bir karakterin ortasına düşebilir; bozuk bayt yalnız orada.
+  final head = utf8.decode(
+    bytes.length > 65536 ? bytes.sublist(0, 65536) : bytes,
+    allowMalformed: true,
+  );
+  final text = head.replaceAll(RegExp(r'<!--.*?-->', dotAll: true), '');
+  // `<?xml`, `<!DOCTYPE`, `<!ENTITY` harfle başlamadığı için eşleşmez.
+  final match = RegExp(r'<(?:[A-Za-z_][\w.\-]*:)?([A-Za-z_][\w.\-]*)')
+      .firstMatch(text);
+  return match?.group(1);
 }
