@@ -168,7 +168,8 @@ class ModelFrameController {
 
 /// Görünen alanından [overflow] kadar uzun kurulan viewer için boşluk
 /// komutu: tuval yukarı ve aşağı eşit taştığından taşan pay üst ve alt
-/// boşluğa eklenir. Diğer komutlar olduğu gibi döner.
+/// boşluğa eklenir; viewer görünen boyu bilsin diye pay da gider. Diğer
+/// komutlar olduğu gibi döner.
 Map<String, Object?> shiftedInsets(
   Map<String, Object?> command,
   double overflow,
@@ -176,5 +177,10 @@ Map<String, Object?> shiftedInsets(
   if (command['type'] != 'insets' || overflow <= 0) return command;
   final half = overflow / 2;
   double of(String key) => (command[key] as num?)?.toDouble() ?? 0;
-  return {...command, 'top': of('top') + half, 'bottom': of('bottom') + half};
+  return {
+    ...command,
+    'top': of('top') + half,
+    'bottom': of('bottom') + half,
+    'overflow': overflow,
+  };
 }

@@ -173,7 +173,10 @@ class _ModelFrameState extends State<ModelFrame> {
     // değişiminde modeli büyütmeyip kırptığından görüntü aynı kalır.
     return LayoutBuilder(
       builder: (context, box) {
-        if (!box.hasBoundedHeight || box.maxHeight <= 0) return view;
+        if (!box.hasBoundedHeight || box.maxHeight <= 0) {
+          _overflowChanged(0);
+          return view;
+        }
         final full = math.max(box.maxHeight, MediaQuery.sizeOf(context).height);
         _overflowChanged(full - box.maxHeight);
         return ClipRect(

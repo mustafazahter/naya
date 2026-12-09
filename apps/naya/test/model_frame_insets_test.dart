@@ -14,6 +14,7 @@ void main() {
     expect(shifted['bottom'], 250);
     expect(shifted['right'], 60.0);
     expect(shifted['left'], 0.0);
+    expect(shifted['overflow'], 400);
   });
 
   test('taşma yoksa ya da komut boşluk değilse dokunulmaz', () {
