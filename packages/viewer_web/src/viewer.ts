@@ -441,6 +441,12 @@ export class NayaViewer {
 
   /** Uygulamanın tuvalin üstüne çizdiği düğme ve yazıların kapladığı kenarlar (CSS px). */
   private insets = { top: 0, right: 0, bottom: 0, left: 0 };
+  /** Tuvalin görünen alandan uzun olduğu pay (CSS px); Android'de tuval
+   * ekran boyunda kurulup ortadan kırpılıyor. Web'de 0. */
+  private overflow = 0;
+  /** Genişlik değişince yapılan son kadrajın zamanı; hemen ardından gelen
+   * yeni boşluklarla kadraj bir kez daha kurulur. */
+  private refitAt = 0;
 
   /**
    * Zemine göre hayalet görünüm: koyu zeminde açık gri, açık zeminde koyu
@@ -452,14 +458,18 @@ export class NayaViewer {
     this.ghost.opacity = dark ? 0.07 : 0.15;
   }
 
-  setInsets(insets: { top: number; right: number; bottom: number; left: number }): void {
-    const px = (v: number) => (Number.isFinite(v) ? Math.max(0, v) : 0);
+  setInsets(insets: { top: number; right: number; bottom: number; left: number; overflow?: number }): void {
+    const px = (v: number | undefined) => (v !== undefined && Number.isFinite(v) ? Math.max(0, v) : 0);
     this.insets = {
       top: px(insets.top),
       right: px(insets.right),
       bottom: px(insets.bottom),
       left: px(insets.left),
     };
+    this.overflow = px(insets.overflow);
+    // Ekran döndüğünde kadraj eski boşluklarla kurulmuş olabilir; yenileri
+    // hemen ardından geldiyse kadraj bir kez daha kurulur.
+    if (performance.now() - this.refitAt < 1000) this.refit();
   }
 
   /**
@@ -477,7 +487,10 @@ export class NayaViewer {
     const { top, right, bottom, left } = this.insets;
     const freeH = h - top - bottom;
     const freeW = w - left - right;
-    if (!w || !h || freeH < h * 0.3 || freeW < w * 0.3) {
+    // Eşik görünen boya oranlı: Android'de tuval görünen alandan uzun
+    // kurulur ve taşan pay boşluklara eklenir.
+    const visibleH = h - this.overflow;
+    if (!w || !h || freeH < visibleH * 0.3 || freeW < w * 0.3) {
       return { paddingTop: margin, paddingBottom: margin, paddingLeft: margin, paddingRight: margin };
     }
     return {
@@ -829,7 +842,10 @@ export class NayaViewer {
       this.baseWidth = w;
       this.camera.fov = BASE_FOV;
       this.camera.updateProjectionMatrix();
-      if (changed) this.refit();
+      if (changed) {
+        this.refitAt = performance.now();
+        this.refit();
+      }
     } else {
       const half = Math.atan(Math.tan(THREE.MathUtils.degToRad(BASE_FOV / 2)) * (h / this.baseHeight));
       this.camera.fov = THREE.MathUtils.clamp(THREE.MathUtils.radToDeg(half * 2), 12, 90);

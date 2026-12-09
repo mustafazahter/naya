@@ -19,6 +19,27 @@
   }
 }
 
+/* Uygulama kendi temasını gönderince o geçerli. Android'de WebView
+   prefers-color-scheme'i uygulamanın değil Activity temasının (Android 12+
+   koyu) karşılığı olarak bildiriyor; açık temada zemin koyu kalıyordu. */
+:root[data-theme="light"] {
+  --bg-top: #fafbfc;
+  --bg-bottom: #e2e7ed;
+  --text: #14181e;
+  --muted: #7a828d;
+  --line: #c3cad3;
+  --accent: #3d74c9;
+}
+
+:root[data-theme="dark"] {
+  --bg-top: #131820;
+  --bg-bottom: #07090c;
+  --text: #eceff3;
+  --muted: #6b737e;
+  --line: #343b45;
+  --accent: #8db8f2;
+}
+
 html,
 body {
   margin: 0;

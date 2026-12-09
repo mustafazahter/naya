@@ -101,7 +101,7 @@ class ModelFrameController {
     'left': insets.left,
   });
 
-  /// Uygulamanın teması; viewer X-ışınının rengini zemine göre seçer.
+  /// Uygulamanın teması; viewer zemini ve X-ışınının rengi buna göre.
   void theme({required bool dark}) =>
       _send?.call({'type': 'theme', 'dark': dark});
 
@@ -164,4 +164,23 @@ class ModelFrameController {
   static List<Map<String, Object?>> _weighted(Map<String, double> weights) => [
     for (final e in weights.entries) {'id': e.key, 'weight': e.value},
   ];
+}
+
+/// Görünen alanından [overflow] kadar uzun kurulan viewer için boşluk
+/// komutu: tuval yukarı ve aşağı eşit taştığından taşan pay üst ve alt
+/// boşluğa eklenir; viewer görünen boyu bilsin diye pay da gider. Diğer
+/// komutlar olduğu gibi döner.
+Map<String, Object?> shiftedInsets(
+  Map<String, Object?> command,
+  double overflow,
+) {
+  if (command['type'] != 'insets' || overflow <= 0) return command;
+  final half = overflow / 2;
+  double of(String key) => (command[key] as num?)?.toDouble() ?? 0;
+  return {
+    ...command,
+    'top': of('top') + half,
+    'bottom': of('bottom') + half,
+    'overflow': overflow,
+  };
 }
