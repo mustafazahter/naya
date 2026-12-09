@@ -477,7 +477,9 @@ export class NayaViewer {
     const { top, right, bottom, left } = this.insets;
     const freeH = h - top - bottom;
     const freeW = w - left - right;
-    if (!w || !h || freeH < h * 0.3 || freeW < w * 0.3) {
+    // Eşik piksel: Android'de tuval görünen alandan uzun kurulur ve taşan pay
+    // boşluklara eklenir; tuvale oranlı eşik orada hep aşılıyordu.
+    if (!w || !h || freeH < 60 || freeW < 60) {
       return { paddingTop: margin, paddingBottom: margin, paddingLeft: margin, paddingRight: margin };
     }
     return {

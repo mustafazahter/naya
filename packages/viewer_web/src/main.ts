@@ -121,6 +121,7 @@ window.addEventListener("message", (e: MessageEvent<ViewerCommand>) => {
       viewer.setInsets(command);
       break;
     case "theme":
+      document.documentElement.dataset.theme = command.dark ? "dark" : "light";
       viewer.setTheme(command.dark);
       break;
     case "isolate":

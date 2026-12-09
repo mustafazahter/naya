@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
@@ -60,6 +62,13 @@ class ModelFrame extends StatefulWidget {
 class _ModelFrameState extends State<ModelFrame> {
   late final WebViewController _web;
 
+  /// Uygulamanın gönderdiği son boşluk komutu (görünen alana göre).
+  Map<String, Object?>? _insets;
+
+  /// WebView'in görünen alandan ne kadar uzun kurulduğu.
+  double _overflow = 0;
+  Timer? _resendInsets;
+
   @override
   void initState() {
     super.initState();
@@ -83,6 +92,7 @@ class _ModelFrameState extends State<ModelFrame> {
 
   @override
   void dispose() {
+    _resendInsets?.cancel();
     widget.controller.detach();
     super.dispose();
   }
@@ -96,7 +106,21 @@ class _ModelFrameState extends State<ModelFrame> {
   }
 
   void _send(Map<String, Object?> command) {
-    _web.runJavaScript('window.postMessage(${jsonEncode(command)}, "*");');
+    if (command['type'] == 'insets') _insets = command;
+    final shifted = shiftedInsets(command, _overflow);
+    _web.runJavaScript('window.postMessage(${jsonEncode(shifted)}, "*");');
+  }
+
+  /// Bölme sürüklenirken taşma her karede değişir; boşluklar yalnız sonraki
+  /// kadrajda kullanıldığından hareket durunca bir kez gönderilir.
+  void _overflowChanged(double overflow) {
+    if (overflow == _overflow) return;
+    _overflow = overflow;
+    _resendInsets?.cancel();
+    _resendInsets = Timer(const Duration(milliseconds: 150), () {
+      final insets = _insets;
+      if (mounted && insets != null) _send(insets);
+    });
   }
 
   void _onMessage(JavaScriptMessage message) {
@@ -129,7 +153,7 @@ class _ModelFrameState extends State<ModelFrame> {
 
   @override
   Widget build(BuildContext context) {
-    return IgnorePointer(
+    final view = IgnorePointer(
       ignoring: !widget.interactive,
       child: WebViewWidget(
         controller: _web,
@@ -141,6 +165,26 @@ class _ModelFrameState extends State<ModelFrame> {
           ),
         },
       ),
+    );
+    // WebView ekran boyunda kurulur, görünen kısmı ortadan kırpılır. Telefonda
+    // viewer ile sohbet arasındaki bölme sürüklenince WebView'in boyu her
+    // karede değişiyordu; Android platform görünümünü her boy değişiminde
+    // yeniden kurduğundan model gidip geliyordu. Viewer zaten yükseklik
+    // değişiminde modeli büyütmeyip kırptığından görüntü aynı kalır.
+    return LayoutBuilder(
+      builder: (context, box) {
+        if (!box.hasBoundedHeight || box.maxHeight <= 0) return view;
+        final full = math.max(box.maxHeight, MediaQuery.sizeOf(context).height);
+        _overflowChanged(full - box.maxHeight);
+        return ClipRect(
+          child: OverflowBox(
+            alignment: Alignment.center,
+            minHeight: full,
+            maxHeight: full,
+            child: view,
+          ),
+        );
+      },
     );
   }
 }
