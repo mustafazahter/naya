@@ -38,22 +38,26 @@ ZipFiles readZip(
   final reader = _Reader(maxFiles, maxBytes, maxEntryBytes);
   reader.count(outer);
 
-  final nested = <(String, Uint8List)>[];
+  final nested = <ArchiveFile>[];
   for (final entry in _sorted(outer)) {
     if (_isZip(entry.name) && !_hidden(entry)) {
       reader.reserve(entry, entry.name);
-      nested.add((entry.name, reader.content(entry, entry.name)));
+      nested.add(entry);
     } else {
       reader.take(entry, entry.name);
     }
   }
-  for (final (path, data) in nested) {
-    final inner = _decode(data, path);
+  // İç zip'ler sırayla açılır ve işi bitince bellekten bırakılır; hepsi
+  // aynı anda açık tutulunca sunucunun belleği zorlanıyordu.
+  for (final zip in nested) {
+    final path = zip.name;
+    final inner = _decode(reader.content(zip, path), path);
     reader.count(inner);
     for (final entry in _sorted(inner)) {
       // Daha derindeki zip'ler açılmaz, atlananlara yazılır.
       reader.take(entry, '$path/${entry.name}');
     }
+    zip.clear();
   }
   return ZipFiles(reader.files, reader.skipped);
 }
