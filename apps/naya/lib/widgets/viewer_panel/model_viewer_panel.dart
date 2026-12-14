@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:pointer_interceptor/pointer_interceptor.dart';
 
@@ -10,6 +8,7 @@ import '../../shared/utils/turkish_text.dart';
 import 'model_frame.dart';
 import 'model_frame_controller.dart';
 import 'model_loader.dart';
+import 'viewer_boot_watch.dart';
 import 'viewer_top_bar.dart';
 
 /// Gerçek 3D model: elle döndürülür, yakınlaşılır, parçalarına ayrılır.
@@ -74,25 +73,22 @@ class _ModelViewerPanelState extends State<ModelViewerPanel> {
   /// Viewer sayfası açılınca hemen bir ilerleme gönderir. Bu sürede hiçbir
   /// şey gelmezse (viewer dosyaları eksik, WebView açılamadı) yükleme
   /// başarısız sayılır; yoksa sayaç %89'da sonsuza dek bekliyordu.
-  static const bootTimeout = Duration(seconds: 15);
-  Timer? _bootTimer;
-  var _heard = false;
+  late final _boot = ViewerBootWatch(
+    onTimeout: () {
+      if (!mounted || _ready || _failed) return;
+      setState(() => _failed = true);
+    },
+  );
 
   /// "Tekrar dene" sayısı; değişince sayfa ve yükleme ekranı baştan kurulur.
   var _attempt = 0;
 
-  void _watchBoot() {
-    _bootTimer?.cancel();
-    _heard = false;
-    _bootTimer = Timer(bootTimeout, () {
-      if (!mounted || _heard || _ready || _failed) return;
-      setState(() => _failed = true);
-    });
-  }
+  void _watchBoot() => _boot.start();
 
+  /// Sayfa yalnızca yavaş açıldıysa süre dolunca verilen hata geri alınır;
+  /// yoksa model yüklenirken ekranda "yüklenemedi" yazıyordu.
   void _heardFromPage() {
-    _heard = true;
-    _bootTimer?.cancel();
+    if (_boot.heard()) _failed = false;
   }
 
   void _retry() {
@@ -185,7 +181,7 @@ class _ModelViewerPanelState extends State<ModelViewerPanel> {
 
   @override
   void dispose() {
-    _bootTimer?.cancel();
+    _boot.dispose();
     _controller.selected.removeListener(_syncSelection);
     // Dışarıdan verilen denetleyiciyi sahibi kapatır.
     if (widget.controller == null) _controller.dispose();
