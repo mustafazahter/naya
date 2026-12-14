@@ -13,6 +13,7 @@ import '../../shared/ui/blueprint_backdrop.dart';
 import '../../shared/ui/components.dart';
 import '../../shared/ui/naya_emblem.dart';
 import '../../shared/ui/reveal.dart';
+import '../../shared/ui/status_bar_scrim.dart';
 import '../../shared/ui/theme.dart';
 import '../../shared/ui/tokens.dart';
 
@@ -60,62 +61,65 @@ class LibraryPage extends ConsumerWidget {
           return Stack(
             children: [
               const Positioned.fill(child: BlueprintBackdrop()),
-              CustomScrollView(
-                keyboardDismissBehavior:
-                    ScrollViewKeyboardDismissBehavior.onDrag,
-                slivers: [
-                  SliverPadding(
-                    padding: EdgeInsets.symmetric(horizontal: gutter),
-                    sliver: SliverList.list(
-                      children: [
-                        SafeArea(
-                          bottom: false,
-                          child: _Header(
-                            onOpenSettings: onOpenSettings,
-                            onSignIn: onSignIn,
-                          ),
-                        ),
-                        SizedBox(height: wide ? 72 : NayaSpace.xxl),
-                        _Hero(wide: box.maxWidth >= 1000, library: stats),
-                        SizedBox(height: wide ? 64 : NayaSpace.xxl),
-                        _Steps(wide: wide),
-                        SizedBox(height: wide ? 72 : NayaSpace.xxl),
-                      ],
-                    ),
-                  ),
-                  SliverPadding(
-                    padding: EdgeInsets.fromLTRB(
-                      gutter,
-                      0,
-                      gutter,
-                      NayaSpace.xxxl,
-                    ),
-                    sliver: SliverMainAxisGroup(
-                      slivers: library.when(
-                        skipLoadingOnRefresh: false,
-                        loading: () => [_LoadingGrid.sliver(columns)],
-                        error: (_, _) => [
-                          SliverToBoxAdapter(
-                            child: EmptyState(
-                              icon: Icons.cloud_off_outlined,
-                              title: 'Kütüphane yüklenemedi',
-                              message: 'Bağlantını kontrol edip yeniden dene.',
-                              actionLabel: 'Yeniden dene',
-                              onAction: () =>
-                                  ref.invalidate(productLibraryProvider),
+              StatusBarScrim(
+                child: CustomScrollView(
+                  keyboardDismissBehavior:
+                      ScrollViewKeyboardDismissBehavior.onDrag,
+                  slivers: [
+                    SliverPadding(
+                      padding: EdgeInsets.symmetric(horizontal: gutter),
+                      sliver: SliverList.list(
+                        children: [
+                          SafeArea(
+                            bottom: false,
+                            child: _Header(
+                              onOpenSettings: onOpenSettings,
+                              onSignIn: onSignIn,
                             ),
                           ),
+                          SizedBox(height: wide ? 72 : NayaSpace.xxl),
+                          _Hero(wide: box.maxWidth >= 1000, library: stats),
+                          SizedBox(height: wide ? 64 : NayaSpace.xxl),
+                          _Steps(wide: wide),
+                          SizedBox(height: wide ? 72 : NayaSpace.xxl),
                         ],
-                        data: (data) => _contentSlivers(
-                          context,
-                          data,
-                          columns,
-                          ref.read(apiClientProvider),
+                      ),
+                    ),
+                    SliverPadding(
+                      padding: EdgeInsets.fromLTRB(
+                        gutter,
+                        0,
+                        gutter,
+                        NayaSpace.xxxl,
+                      ),
+                      sliver: SliverMainAxisGroup(
+                        slivers: library.when(
+                          skipLoadingOnRefresh: false,
+                          loading: () => [_LoadingGrid.sliver(columns)],
+                          error: (_, _) => [
+                            SliverToBoxAdapter(
+                              child: EmptyState(
+                                icon: Icons.cloud_off_outlined,
+                                title: 'Kütüphane yüklenemedi',
+                                message:
+                                    'Bağlantını kontrol edip yeniden dene.',
+                                actionLabel: 'Yeniden dene',
+                                onAction: () =>
+                                    ref.invalidate(productLibraryProvider),
+                              ),
+                            ),
+                          ],
+                          data: (data) => _contentSlivers(
+                            context,
+                            data,
+                            columns,
+                            ref.read(apiClientProvider),
+                          ),
                         ),
                       ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ],
           );
