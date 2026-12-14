@@ -21,12 +21,19 @@ class StatusBarScrim extends StatefulWidget {
 class _StatusBarScrimState extends State<StatusBarScrim> {
   var _scrolled = false;
 
-  bool _onScroll(ScrollNotification notification) {
+  bool _onScroll(ScrollNotification notification) =>
+      _update(notification.depth, notification.metrics);
+
+  // İçerik kısalınca (arama sonuçları azalınca) konum kaydırma bildirimi
+  // gelmeden başa çekilebiliyor; şerit açık kalmasın diye ölçü
+  // değişikliklerine de bakılıyor.
+  bool _onMetrics(ScrollMetricsNotification notification) =>
+      _update(notification.depth, notification.metrics);
+
+  bool _update(int depth, ScrollMetrics metrics) {
     // İç içe kaydırılabilir alanlar (yatay listeler) karıştırmasın.
-    if (notification.depth != 0 || notification.metrics.axis != Axis.vertical) {
-      return false;
-    }
-    final scrolled = notification.metrics.pixels > 0;
+    if (depth != 0 || metrics.axis != Axis.vertical) return false;
+    final scrolled = metrics.pixels > 0;
     if (scrolled != _scrolled) setState(() => _scrolled = scrolled);
     return false;
   }
@@ -37,9 +44,12 @@ class _StatusBarScrimState extends State<StatusBarScrim> {
     final background = context.colors.background;
     return Stack(
       children: [
-        NotificationListener<ScrollNotification>(
-          onNotification: _onScroll,
-          child: widget.child,
+        NotificationListener<ScrollMetricsNotification>(
+          onNotification: _onMetrics,
+          child: NotificationListener<ScrollNotification>(
+            onNotification: _onScroll,
+            child: widget.child,
+          ),
         ),
         if (top > 0)
           Positioned(
