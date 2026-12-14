@@ -348,6 +348,8 @@ export class NayaViewer {
     // istendiyse bu yükleme bırakılır (sonuç null).
     if (token !== this.loads) return null;
     const model = gltf.scene;
+    // İçe aktarılan S1000D verisinin şematik modeli: bloklar koli gibi.
+    if (gltf.parser.json?.asset?.generator === "naya_import") applyCartonLook(model);
     this.placeOnGround(model);
     const parts = await this.collectParts(model);
     const scale = this.pendingScale;
@@ -810,10 +812,9 @@ export class NayaViewer {
     if (this.refitPending) {
       this.refitPending = false;
       this.settlePending = false;
-      // Açılış kendi bittiyse kamera hâlâ son kadraja süzülüyor; başlangıç
-      // kadrajı yeni boya sıçramadan, süzülerek kurulsun.
-      if (natural && this.atHome && !this.isolated && this.explodeTarget === 0) void this.frameModel(true);
-      else this.refit();
+      // Açılış kendi bittiyse kamera hâlâ son kadraja süzülüyor; yeni
+      // kadraj sıçramadan, süzülerek kurulsun.
+      this.refit(natural);
     } else if (this.settlePending) {
       this.settlePending = false;
       if (this.atHome && !this.isolated && this.explodeTarget === 0) void this.frameModel(true);
@@ -905,8 +906,14 @@ export class NayaViewer {
     this.renderedThisFrame = true;
   }
 
-  /** Kamerayı yönünü değiştirmeden modelin şimdiki hâline sığdırır. */
-  private refit(): void {
+  /**
+   * Kamerayı yönünü değiştirmeden modelin şimdiki hâline sığdırır.
+   * fitToBox kamerayı en yakın eksene çeviriyor; açılıştan sonra bu, üç
+   * çeyrek açıdan bir anda karşıdan bakışa atlamak demekti. Açı bu yüzden
+   * fitToBox'tan sonra eski hedefine geri konur. [smooth] açılış kendi
+   * bittiğinde: kamera süzülmesinin ortasında sıçramasın.
+   */
+  private refit(smooth = false): void {
     if (!this.model) return;
     if (this.intro) {
       this.refitPending = true;
@@ -915,13 +922,16 @@ export class NayaViewer {
     // Başlangıç kadrajındaysa açı korunur; fitToBox kamerayı en yakın
     // eksene çevirir (F-16 açılıştan sonra önden görünüyordu).
     if (this.atHome && !this.isolated && this.explodeTarget === 0) {
-      void this.frameModel(false);
+      void this.frameModel(smooth);
       return;
     }
+    // Kullanıcı döndürdüyse fitToBox'tan sonra açısı geri konur.
     const box = this.isolated
       ? new THREE.Box3().setFromObject(this.isolated.node)
       : this.boxAt(this.explodeTarget);
-    void this.controls.fitToBox(box, false, this.paddingFor(box));
+    const angle = this.controls.getSpherical(new THREE.Spherical(), true);
+    void this.controls.fitToBox(box, smooth, this.paddingFor(box));
+    void this.controls.rotateTo(angle.theta, angle.phi, smooth);
   }
 
   /** Modeli zemine oturtur ve yatayda ortalar. */
@@ -1341,6 +1351,162 @@ function isShown(object: THREE.Object3D): boolean {
     if (!o.visible) return false;
   }
   return true;
+}
+
+/**
+ * Şematik modelin bloklarını koliye çevirir: renkleri aynı kalır, üstüne
+ * açık gri bir doku biner (bant, kenar gölgesi, karton lifi, yan yüzde
+ * "bu taraf yukarı" okları). Doku rengi çarptığı için sistem renkleri
+ * korunur. Bloklar tek bir küp geometrisini paylaşır; UV bir kez eklenir.
+ */
+function applyCartonLook(model: THREE.Object3D): void {
+  const texture = cartonTexture();
+  const done = new Set<THREE.BufferGeometry>();
+  model.traverse((o) => {
+    if (!(o instanceof THREE.Mesh)) return;
+    if (!done.has(o.geometry)) {
+      done.add(o.geometry);
+      addCartonUv(o.geometry);
+    }
+    for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
+      // Kendi dokusu olan malzemeye dokunulmaz; şematik modelde yok.
+      if (!(m instanceof THREE.MeshStandardMaterial) || m.map) continue;
+      m.map = texture;
+      m.roughness = 0.8;
+      m.metalness = 0;
+      m.needsUpdate = true;
+    }
+  });
+}
+
+/**
+ * Küpün yüzlerine UV: üst yüz ve iki uç dokunun bantlı sol yarısını,
+ * diğer yüzler oklu sağ yarısını kullanır. Bant üstte ortadan geçip
+ * uçlardan aşağı iner, gerçek bir koli gibi.
+ */
+function addCartonUv(geometry: THREE.BufferGeometry): void {
+  const position = geometry.getAttribute("position");
+  const normal = geometry.getAttribute("normal");
+  if (!position || !normal) return;
+  // Konum kutunun içinde 0..1'e çekilir; küp birim olmasa da doku taşmaz.
+  geometry.computeBoundingBox();
+  const { min, max } = geometry.boundingBox!;
+  const size = new THREE.Vector3().subVectors(max, min);
+  const unit = (v: number, lo: number, span: number) => (span > 0 ? (v - lo) / span : 0.5);
+  const uv = new Float32Array(position.count * 2);
+  for (let i = 0; i < position.count; i++) {
+    const x = unit(position.getX(i), min.x, size.x);
+    const y = unit(position.getY(i), min.y, size.y);
+    const z = unit(position.getZ(i), min.z, size.z);
+    const nx = normal.getX(i);
+    const ny = normal.getY(i);
+    const nz = normal.getZ(i);
+    let u: number;
+    let v: number;
+    if (ny > 0.5) {
+      u = z * 0.5;
+      v = x;
+    } else if (Math.abs(nx) > 0.5) {
+      u = z * 0.5;
+      v = y;
+    } else if (Math.abs(nz) > 0.5) {
+      u = 0.5 + (nz > 0 ? x : 1 - x) * 0.5;
+      v = y;
+    } else {
+      u = 0.5 + x * 0.5;
+      v = z;
+    }
+    uv[i * 2] = u;
+    uv[i * 2 + 1] = v;
+  }
+  geometry.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
+}
+
+let cartonCache: THREE.CanvasTexture | null = null;
+
+/** Koli dokusu: sol yarı bantlı yüz, sağ yarı oklu yan yüz. Gri tonlu. */
+function cartonTexture(): THREE.CanvasTexture {
+  if (cartonCache) return cartonCache;
+  const w = 512;
+  const h = 256;
+  const canvas = document.createElement("canvas");
+  canvas.width = w;
+  canvas.height = h;
+  const g = canvas.getContext("2d")!;
+  const half = w / 2;
+  // Karton zemini ve lifleri: rastgele ama her açılışta aynı.
+  let seed = 7;
+  const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  g.fillStyle = "#ffffff";
+  g.fillRect(0, 0, w, h);
+  for (let i = 0; i < 260; i++) {
+    const shade = 225 + Math.floor(rand() * 25);
+    g.strokeStyle = `rgba(${shade},${shade},${shade},0.4)`;
+    g.lineWidth = 0.6 + rand() * 0.8;
+    const x = rand() * w;
+    const y = rand() * h;
+    g.beginPath();
+    g.moveTo(x, y);
+    g.lineTo(x + (rand() - 0.5) * 10, y + 4 + rand() * 16);
+    g.stroke();
+  }
+  // İki yüzün kenarları: katlanmış karton gibi hafif koyulaşır.
+  for (const x0 of [0, half]) {
+    const edge = 18;
+    const shades: [number, number, number, number, number, number][] = [
+      [x0, 0, x0 + edge, 0, 0, 0],
+      [x0 + half, 0, x0 + half - edge, 0, 0, 0],
+      [x0, 0, x0, edge, 0, 0],
+      [x0, h, x0, h - edge, 0, 0],
+    ];
+    for (const [ax, ay, bx, by] of shades) {
+      const grad = g.createLinearGradient(ax, ay, bx, by);
+      grad.addColorStop(0, "rgba(120,120,120,0.28)");
+      grad.addColorStop(1, "rgba(120,120,120,0)");
+      g.fillStyle = grad;
+      g.fillRect(x0, 0, half, h);
+    }
+  }
+  // Bant: sol yarının ortasında boydan boya; kenarları ince çizgi, üstünde
+  // hafif bir parlaklık.
+  const tapeW = half * 0.24;
+  const tapeX = half / 2 - tapeW / 2;
+  g.fillStyle = "#f7f7f7";
+  g.fillRect(tapeX, 0, tapeW, h);
+  g.fillStyle = "rgba(255,255,255,0.9)";
+  g.fillRect(tapeX + tapeW * 0.18, 0, tapeW * 0.12, h);
+  g.strokeStyle = "rgba(150,150,150,0.8)";
+  g.lineWidth = 1.5;
+  for (const x of [tapeX, tapeX + tapeW]) {
+    g.beginPath();
+    g.moveTo(x, 0);
+    g.lineTo(x, h);
+    g.stroke();
+  }
+  // Yan yüz: "bu taraf yukarı" okları ve boş bir etiket çerçevesi.
+  g.strokeStyle = "rgba(110,110,110,0.75)";
+  g.fillStyle = "rgba(110,110,110,0.75)";
+  g.lineWidth = 3;
+  for (const cx of [half + 40, half + 66]) {
+    g.beginPath();
+    g.moveTo(cx, h * 0.42);
+    g.lineTo(cx, h * 0.2);
+    g.stroke();
+    g.beginPath();
+    g.moveTo(cx - 9, h * 0.25);
+    g.lineTo(cx, h * 0.14);
+    g.lineTo(cx + 9, h * 0.25);
+    g.closePath();
+    g.fill();
+  }
+  g.lineWidth = 2;
+  g.strokeStyle = "rgba(120,120,120,0.55)";
+  g.strokeRect(half + half * 0.5, h * 0.52, half * 0.36, h * 0.28);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 4;
+  cartonCache = texture;
+  return texture;
 }
 
 /** Bir modelin geometri ve malzemelerini GPU'dan bırakır. */

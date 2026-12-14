@@ -56,4 +56,15 @@ void main() {
     await tester.pumpAndSettle();
     expect(controller.ratio, SplitController.viewerOnly);
   });
+
+  testWidgets('sohbet tam ekranken tutamaç durum çubuğunun altında kalmaz', (
+    tester,
+  ) async {
+    tester.view.padding = const FakeViewPadding(top: 40);
+    final controller = await pump(tester);
+    controller.animateTo(SplitController.chatOnly);
+    await tester.pumpAndSettle();
+    final hint = tester.getTopLeft(find.text('3B modeli aç'));
+    expect(hint.dy, greaterThanOrEqualTo(40));
+  });
 }

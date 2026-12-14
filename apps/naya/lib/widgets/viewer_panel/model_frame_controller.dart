@@ -41,7 +41,10 @@ class ModelFrameController {
   static const scanTimeout = Duration(seconds: 6);
 
   /// Model yüklenip viewer komut almaya hazır olunca tamamlanır.
-  final _ready = Completer<void>();
+  /// Yeni viewer kurulunca (kılavuzdan modele dönüş, yeniden deneme)
+  /// [detach] bunu yeniler; yoksa eski viewer'ın hazırlığı yenisi için
+  /// sayılır, açılırken gönderilen komutlar kaybolurdu.
+  var _ready = Completer<void>();
 
   /// Viewer'a odaklıyken Esc'e basıldı (web'de iframe klavyeyi alır).
   VoidCallback? onEscape;
@@ -68,6 +71,7 @@ class ModelFrameController {
 
   void detach() {
     _send = null;
+    if (_ready.isCompleted) _ready = Completer<void>();
     _endScan(false);
     // Yeni viewer sıfırdan açılacak; düğmeler eski durumu göstermesin.
     exploded.value = false;

@@ -109,6 +109,8 @@ class _WorkspaceSplitState extends State<WorkspaceSplit>
   }
 
   void _onDragUpdate(DragUpdateDetails d, double height) {
+    // Alan tutamaçtan ve durum çubuğundan küçükse bölünecek yer yok.
+    if (height <= 0) return;
     _value.value = (_value.value + d.delta.dy / height).clamp(0.0, 1.0);
   }
 
@@ -185,7 +187,10 @@ class _WorkspaceSplitState extends State<WorkspaceSplit>
       builder: (context, box) {
         // Görünen kısım ince; dokunma alanı parmağa yetecek kadar.
         const handle = 32.0;
-        final usable = box.maxHeight - handle;
+        // Tutamaç durum çubuğunun altına girmesin: sohbet tam ekrana
+        // alınınca da güvenli alanın hemen altında, tutulabilir kalır.
+        final safeTop = MediaQuery.paddingOf(context).top;
+        final usable = math.max(0.0, box.maxHeight - handle - safeTop);
         // Viewer en az bu yükseklikte kurulur, gerisi kırpılır: 1 px'e inince
         // kadraj ve en-boy oranı bozuluyor, yeniden açılınca model kayıyordu.
         final minViewer = usable * SplitController.compact;
@@ -193,7 +198,7 @@ class _WorkspaceSplitState extends State<WorkspaceSplit>
           animation: _value,
           builder: (context, _) {
             final ratio = _value.value.clamp(0.0, 1.0);
-            final topHeight = usable * ratio;
+            final topHeight = safeTop + usable * ratio;
             return Column(
               children: [
                 SizedBox(
@@ -205,7 +210,7 @@ class _WorkspaceSplitState extends State<WorkspaceSplit>
                       // Üstteki geri düğmesi ve başlık görünür kalsın.
                       alignment: Alignment.topCenter,
                       minHeight: 0,
-                      maxHeight: math.max(topHeight, minViewer),
+                      maxHeight: math.max(topHeight, safeTop + minViewer),
                       child: _Hidden(hidden: ratio < 0.03, child: widget.top),
                     ),
                   ),

@@ -136,6 +136,10 @@ class _WorkspacePageState extends ConsumerState<WorkspacePage> {
   /// Telefonda viewer ile sohbetin oranı.
   final _split = SplitController();
 
+  /// İçe aktarılan pakette kullanıcının seçtiği görünüm: kılavuz (kitap)
+  /// mı, 3B model mi. null iken ürünün varsayılanı.
+  bool? _guide;
+
   Product get product => widget.product;
 
   @override
@@ -460,6 +464,16 @@ class _WorkspacePageState extends ConsumerState<WorkspacePage> {
     if (_docked != null) setState(() => _docked = null);
   }
 
+  /// İçe aktarılan pakette kılavuz ile 3B model arasında geçer. Geniş
+  /// ekranda açık parça kartı kapanır: kılavuzda kartın odaklayacağı
+  /// model yok, modele dönünce de seçim sıfırdan başlıyor.
+  void _switchView({required bool guide}) {
+    setState(() {
+      _guide = guide;
+      _docked = null;
+    });
+  }
+
   /// Ekrandaki geri oku sayfadan çıkar; açık kartın geri davranışına
   /// (önceki parça, sohbete dönüş) takılmaz.
   void _leave() {
@@ -590,7 +604,12 @@ class _WorkspacePageState extends ConsumerState<WorkspacePage> {
 
     final Widget viewer;
     final modelPath = product.modelPath;
-    if (product.showsBook) {
+    // İçe aktarılan pakette iki görünüm arasında geçilebilir; şematik
+    // model ya da kılavuz. Arızası olmayan paket kılavuzla açılır.
+    final canSwitch =
+        product.isImported && isModelFrameSupported && modelPath != null;
+    final guide = canSwitch ? (_guide ?? product.showsBook) : product.showsBook;
+    if (guide) {
       // Gerçek modeli ve arızası olmayan içe aktarmada modelin yerinde
       // kitap; tarama ve odak komutları gidecek viewer olmadığından boşa
       // düşer, teşhis yine çalışır.
@@ -599,6 +618,7 @@ class _WorkspacePageState extends ConsumerState<WorkspacePage> {
         title: product.title,
         onOpenModule: widget.onOpenModule,
         onBack: _leave,
+        onShowModel: canSwitch ? () => _switchView(guide: false) : null,
       );
     } else if (isModelFrameSupported && modelPath != null) {
       // Model ve montaj ağacı sunucudan; viewer'ın kendisi uygulamada gömülü.
@@ -631,6 +651,8 @@ class _WorkspacePageState extends ConsumerState<WorkspacePage> {
         onPartTap: _onNodeTap,
         onEmptyTap: _closeDocked,
         partLabel: (node) => data?.nodeLabel(node) ?? node,
+        // Kartı olmayan düğüme ikinci dokunuş bir şey açmaz; ipucu da çıkmaz.
+        hasDetails: (node) => data?.partForNode(node) != null,
         // Geniş ekranda kart açıkken ayrıntılar zaten kartta.
         onOpenDetails: _docked != null
             ? null
@@ -639,6 +661,7 @@ class _WorkspacePageState extends ConsumerState<WorkspacePage> {
                 if (part != null) widget.onOpenPart(part.id);
               },
         onBack: _leave,
+        onShowGuide: canSwitch ? () => _switchView(guide: true) : null,
       );
     } else {
       // Masaüstünde ve testlerde WebView yok; şematik çizim.
@@ -658,7 +681,7 @@ class _WorkspacePageState extends ConsumerState<WorkspacePage> {
         onRetry: () => ref.invalidate(productContentProvider(product.id)),
       ),
       _ => ChatPanel(
-        intro: product.showsBook ? _bookIntro : null,
+        intro: guide ? _bookIntro : null,
         suggestions: [
           for (final s in data?.symptoms.take(4) ?? const <Never>[]) s.text,
         ],
