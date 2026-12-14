@@ -187,6 +187,8 @@ Android'de ya da `tools/dev.sh` olmadan çalıştırırken uygulama içine göm�
 cd apps/naya && flutter run -d <telefon>
 ```
 
+Telefona kurulacak release APK için `tools/build_apk.sh`: viewer'ı paketler, eksikse durur, sonra canlı sunucuya bağlı APK'yı derler (yerel API için `NAYA_API_URL=http://localhost:8080 tools/build_apk.sh`).
+
 Ayrıntılar ve köprü komutları: [packages/viewer_web/README.md](packages/viewer_web/README.md).
 
 ## Kontroller

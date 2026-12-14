@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:pointer_interceptor/pointer_interceptor.dart';
 
@@ -69,6 +71,41 @@ class _ModelViewerPanelState extends State<ModelViewerPanel> {
   var _failed = false;
   var _loading = true;
 
+  /// Viewer sayfası açılınca hemen bir ilerleme gönderir. Bu sürede hiçbir
+  /// şey gelmezse (viewer dosyaları eksik, WebView açılamadı) yükleme
+  /// başarısız sayılır; yoksa sayaç %89'da sonsuza dek bekliyordu.
+  static const bootTimeout = Duration(seconds: 15);
+  Timer? _bootTimer;
+  var _heard = false;
+
+  /// "Tekrar dene" sayısı; değişince sayfa ve yükleme ekranı baştan kurulur.
+  var _attempt = 0;
+
+  void _watchBoot() {
+    _bootTimer?.cancel();
+    _heard = false;
+    _bootTimer = Timer(bootTimeout, () {
+      if (!mounted || _heard || _ready || _failed) return;
+      setState(() => _failed = true);
+    });
+  }
+
+  void _heardFromPage() {
+    _heard = true;
+    _bootTimer?.cancel();
+  }
+
+  void _retry() {
+    setState(() {
+      _attempt++;
+      _progress = 0;
+      _ready = false;
+      _failed = false;
+      _loading = true;
+    });
+    _watchBoot();
+  }
+
   void _onPartTap(String? id) {
     // İzole görünümde boşluğa dokunmak seçimi kaldırmasın; yoksa "bütün
     // modeli göster" düğmesi de kaybolur.
@@ -106,6 +143,7 @@ class _ModelViewerPanelState extends State<ModelViewerPanel> {
     super.initState();
     _selected = widget.focusPart;
     _controller.selected.addListener(_syncSelection);
+    _watchBoot();
   }
 
   final _topBarKey = GlobalKey();
@@ -147,6 +185,7 @@ class _ModelViewerPanelState extends State<ModelViewerPanel> {
 
   @override
   void dispose() {
+    _bootTimer?.cancel();
     _controller.selected.removeListener(_syncSelection);
     // Dışarıdan verilen denetleyiciyi sahibi kapatır.
     if (widget.controller == null) _controller.dispose();
@@ -188,8 +227,13 @@ class _ModelViewerPanelState extends State<ModelViewerPanel> {
               controller: _controller,
               onPartTap: _onPartTap,
               onScanDone: _controller.scanFinished,
-              onProgress: (value) => setState(() => _progress = value),
+              reloadToken: _attempt,
+              onProgress: (value) {
+                _heardFromPage();
+                setState(() => _progress = value);
+              },
               onReady: () {
+                _heardFromPage();
                 setState(() => _ready = true);
                 // Sayfa her yüklenişte (yeni odak, yeni model) viewer'ın
                 // boşlukları sıfırlanıyor: yeniden gönderilsin. Bekleyen
@@ -200,7 +244,10 @@ class _ModelViewerPanelState extends State<ModelViewerPanel> {
                 _reportInsets();
                 _controller.markReady();
               },
-              onLoadFailed: () => setState(() => _failed = true),
+              onLoadFailed: () {
+                _heardFromPage();
+                setState(() => _failed = true);
+              },
               // Üstte parça kartı ya da başka bir pencere açıksa model dokunuşu
               // almasın.
               interactive: ModalRoute.isCurrentOf(context) ?? true,
@@ -211,6 +258,8 @@ class _ModelViewerPanelState extends State<ModelViewerPanel> {
           Positioned.fill(
             child: PointerInterceptor(
               child: ModelLoader(
+                key: ValueKey(_attempt),
+                onRetry: _retry,
                 title: widget.productTitle,
                 progress: _progress,
                 ready: _ready,

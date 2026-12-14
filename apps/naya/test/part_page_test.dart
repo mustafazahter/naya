@@ -93,6 +93,7 @@ void main() {
       WidgetTester tester, {
       required bool ready,
       bool failed = false,
+      VoidCallback? onRetry,
     }) async {
       final finished = <String>[];
       await tester.pumpWidget(
@@ -104,6 +105,7 @@ void main() {
               progress: 0.5,
               ready: ready,
               failed: failed,
+              onRetry: onRetry,
               onFinished: () => finished.add('bitti'),
             ),
           ),
@@ -137,6 +139,22 @@ void main() {
       await tester.pump(const Duration(milliseconds: 300));
       expect(find.text('MODEL YÜKLENEMEDİ'), findsOneWidget);
       expect(find.text('%'), findsNothing);
+      // Yeniden deneme verilmediyse düğme yok.
+      expect(find.text('Tekrar dene'), findsNothing);
+    });
+
+    testWidgets('yüklenemezse "Tekrar dene" ile yeniden başlatılır', (
+      tester,
+    ) async {
+      var retried = 0;
+      await pump(tester, ready: false, failed: true, onRetry: () => retried++);
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(
+        find.text('Bağlantıyı kontrol edip tekrar deneyin.'),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Tekrar dene'));
+      expect(retried, 1);
     });
   });
 }
