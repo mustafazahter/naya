@@ -495,10 +495,26 @@ class DmCatalog extends DmBlock {
 /// Bir elemanın çocuklarını sırayla bloklara çevirir. Tanımadığı ama metni
 /// olan elemanlar paragraf olur; okuyucuda hiçbir metin kaybolmaz.
 class _Blocks {
-  List<DmBlock> read(XmlElement parent, {String numberPrefix = ''}) {
+  List<DmBlock> read(
+    XmlElement parent, {
+    String numberPrefix = '',
+    _StepCounter? steps,
+  }) => readElements(
+    parent.childElements,
+    numberPrefix: numberPrefix,
+    steps: steps,
+  );
+
+  /// [steps] verilirse adım numarası onunla sürer: tanınmayan bir
+  /// sarmalayıcının içindeki adımlar kardeşlerinin numarasını devam ettirir.
+  List<DmBlock> readElements(
+    Iterable<XmlElement> elements, {
+    String numberPrefix = '',
+    _StepCounter? steps,
+  }) {
     final blocks = <DmBlock>[];
-    var step = 0;
-    for (final e in parent.childElements) {
+    final counter = steps ?? _StepCounter();
+    for (final e in elements) {
       switch (e.name.local) {
         case 'title' || 'refs' || 'reqCondGroup':
           break;
@@ -525,13 +541,18 @@ class _Blocks {
           blocks.add(DmVerbatim(_verbatim(e)));
         case 'table':
           blocks.add(_table(e));
-        case 'levelledPara':
+        case 'levelledPara' || 'brLevelledPara':
           blocks.add(
             DmSection(optionalText(e.getElement('title')) ?? '', read(e)),
           );
+        case 'brPara':
+          blocks.addAll(_businessRule(e));
+        // İş kuralının kaynağı ve kategori açıklaması her maddede tekrar
+        // ediyor; okuyucuda gürültü. Denetim kaydı da okuyucuya değil.
+        case 'brRelatedTo' || 'brAudit':
+          break;
         case 'proceduralStep':
-          step++;
-          final number = '$numberPrefix$step';
+          final number = '$numberPrefix${++counter.value}';
           final title = optionalText(e.getElement('title'));
           blocks.add(
             DmStep(
@@ -541,11 +562,152 @@ class _Blocks {
             ),
           );
         default:
-          final text = DmDocument._text(e);
-          if (text.text.isNotEmpty) blocks.add(DmParagraph(text));
+          blocks.addAll(
+            _unknown(e, numberPrefix: numberPrefix, steps: counter),
+          );
       }
     }
     return blocks;
+  }
+
+  /// Tanınmayan eleman. İçinde başlık ya da paragraf gibi yapı varsa
+  /// (ve kendi düz metni yoksa) o yapı korunur; yoksa bütün metni tek
+  /// paragraf olur. Eskiden her şey düzleşiyor, bölümler tek bir metin
+  /// yığınına dönüşüyordu.
+  List<DmBlock> _unknown(
+    XmlElement e, {
+    String numberPrefix = '',
+    _StepCounter? steps,
+  }) {
+    // Koşul grubu (reqCondGroup) okuyucuda atlanıyor; içinde olduğu
+    // eleman eskisi gibi düz metin olarak okunur, koşullar kaybolmaz.
+    final structured =
+        e.childElements.any((k) => _structural.contains(k.name.local)) &&
+        !e.childElements.any((k) => k.name.local == 'reqCondGroup') &&
+        !e.children.any((n) => n is XmlText && n.value.trim().isNotEmpty);
+    if (!structured) {
+      final text = DmDocument._text(e);
+      return text.text.isEmpty ? const [] : [DmParagraph(text)];
+    }
+    final title = optionalText(e.getElement('title'));
+    final inner = read(e, numberPrefix: numberPrefix, steps: steps);
+    if (title == null || title.isEmpty) return inner;
+    return [DmSection(title, inner)];
+  }
+
+  static const _structural = {
+    'title',
+    'para',
+    'levelledPara',
+    'randomList',
+    'sequentialList',
+    'definitionList',
+    'table',
+    'figure',
+    'note',
+    'warning',
+    'caution',
+    'proceduralStep',
+    'brLevelledPara',
+    'brPara',
+  };
+
+  /// İş kuralı maddesi (`brPara`): karar noktası ve verilen karar, karar
+  /// noktasının başlığıyla bir bölüm. İçinde açıklama paragrafları,
+  /// "Seçenekler" ve "Karar" listeleri.
+  List<DmBlock> _businessRule(XmlElement para) {
+    final point = para.getElement('brDecisionPointContent');
+    final decision = para.getElement('brDecision');
+    final blocks = <DmBlock>[];
+    final terms = <DmDefinition>[];
+    if (point != null) {
+      if (point.getElement('brDecisionPointText') case final t?) {
+        blocks.addAll(_textual(t));
+      }
+      final options = _values(
+        point.getElement('brDecisionPointValueGroup'),
+        'brDecisionPointValue',
+        'brDecisionValueAllowed',
+      );
+      if (options.isNotEmpty) {
+        terms.add(DmDefinition(const DmText('Seçenekler'), [options.single]));
+      }
+      if (point.getElement('brDecisionPointExplanation') case final x?) {
+        blocks.addAll(_textual(x));
+      }
+    }
+    if (decision != null) {
+      final made = <DmBlock>[
+        // Kararın notu ve başka bir karara başvurusu.
+        ...readElements(
+          decision.childElements.where(
+            (e) => const {'note', 'brDecisionRef'}.contains(e.name.local),
+          ),
+        ),
+        if (decision.getElement('brDecisionText') case final t?) ..._textual(t),
+        ..._values(
+          decision.getElement('brDecisionValueGroup'),
+          'brDecisionValue',
+          'brDecisionValueRegistered',
+        ),
+        if (decision.getElement('brDecisionExplanation') case final x?)
+          ..._textual(x),
+      ];
+      final pending = optionalText(decision.getElement('brDecisionPending'));
+      if (made.isEmpty && pending != null && pending.isNotEmpty) {
+        made.add(DmParagraph(DmText(pending)));
+      }
+      if (made.isNotEmpty) terms.add(DmDefinition(const DmText('Karar'), made));
+    }
+    if (terms.isNotEmpty) blocks.add(DmDefinitionList(terms));
+    // Başka içerik (not, ek paragraf) kaybolmasın.
+    blocks.addAll(
+      readElements(
+        para.childElements.where(
+          (e) => !const {
+            'brDecisionPointContent',
+            'brDecision',
+          }.contains(e.name.local),
+        ),
+      ),
+    );
+    if (blocks.isEmpty) return const [];
+    final title =
+        optionalText(point?.getElement('title')) ??
+        optionalText(decision?.getElement('title')) ??
+        para.getAttribute('brDecisionPointUniqueIdent') ??
+        '';
+    return [DmSection(title, blocks)];
+  }
+
+  /// Metin alanı (açıklama, karar metni). Paragraf, liste gibi blokları
+  /// varsa ve kendi düz metni yoksa bloklar okunur. Yalnız satır içi
+  /// parçalar (vurgu, alt simge, başvuru) ya da düz metin varsa paragraf
+  /// gibi okunur: satır içi parçalar tek paragrafta kalır, listeler ve
+  /// tablolar ayrı blok olur.
+  List<DmBlock> _textual(XmlElement e) {
+    final own = e.children.any(
+      (n) => n is XmlText && n.value.trim().isNotEmpty,
+    );
+    final blocky = e.childElements.any(
+      (k) => k.name.local != 'title' && _structural.contains(k.name.local),
+    );
+    if (blocky && !own) return read(e);
+    return _para(e);
+  }
+
+  /// Karar noktasının seçenekleri ya da verilen karar: her değerin
+  /// paragrafı, paragrafı yoksa değer adı ([attribute]).
+  List<DmBlock> _values(XmlElement? group, String name, String attribute) {
+    if (group == null) return const [];
+    final items = [
+      for (final v in elementsNamed(group, name))
+        switch (textOf(v)) {
+          final text when text.isNotEmpty => DmDocument._text(v),
+          _ => DmText(v.getAttribute(attribute) ?? ''),
+        },
+    ].where((t) => t.text.isNotEmpty).toList();
+    return items.isEmpty ? const [] : [DmList(items, ordered: false)];
   }
 
   /// Paragrafın içindeki listeler, tablolar ve kod blokları ayrı blok olur;
@@ -675,4 +837,9 @@ class _Blocks {
     ].where((t) => t.isNotEmpty).toList();
     return DmAdmonition(kind, paras.isEmpty ? [textOf(e)] : paras);
   }
+}
+
+/// Adım numarası sayacı; tanınmayan sarmalayıcıyla paylaşılır.
+class _StepCounter {
+  int value = 0;
 }

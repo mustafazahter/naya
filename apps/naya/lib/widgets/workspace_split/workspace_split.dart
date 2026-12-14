@@ -187,10 +187,18 @@ class _WorkspaceSplitState extends State<WorkspaceSplit>
       builder: (context, box) {
         // Görünen kısım ince; dokunma alanı parmağa yetecek kadar.
         const handle = 32.0;
-        // Tutamaç durum çubuğunun altına girmesin: sohbet tam ekrana
-        // alınınca da güvenli alanın hemen altında, tutulabilir kalır.
-        final safeTop = MediaQuery.paddingOf(context).top;
-        final usable = math.max(0.0, box.maxHeight - handle - safeTop);
+        // Tutamaç durum çubuğunun ve alttaki gezinme çubuğunun altına
+        // girmesin: sohbet ya da model tam ekrana alınınca da güvenli alanın
+        // içinde, tutulabilir kalır.
+        // Klavye açıkken alt pay sıfır: klavye gezinme çubuğunu örtüyor,
+        // gövde de zaten klavye kadar kısalıyor.
+        final padding = MediaQuery.paddingOf(context);
+        final safeTop = padding.top;
+        final safeBottom = padding.bottom;
+        final usable = math.max(
+          0.0,
+          box.maxHeight - handle - safeTop - safeBottom,
+        );
         // Viewer en az bu yükseklikte kurulur, gerisi kırpılır: 1 px'e inince
         // kadraj ve en-boy oranı bozuluyor, yeniden açılınca model kayıyordu.
         final minViewer = usable * SplitController.compact;
@@ -211,7 +219,14 @@ class _WorkspaceSplitState extends State<WorkspaceSplit>
                       alignment: Alignment.topCenter,
                       minHeight: 0,
                       maxHeight: math.max(topHeight, safeTop + minViewer),
-                      child: _Hidden(hidden: ratio < 0.03, child: widget.top),
+                      // Model alt kenara inmiyor (altında tutamaç ve
+                      // gezinme çubuğu payı var); alt satırı fazladan
+                      // yukarı itilmesin.
+                      child: MediaQuery.removePadding(
+                        context: context,
+                        removeBottom: true,
+                        child: _Hidden(hidden: ratio < 0.03, child: widget.top),
+                      ),
                     ),
                   ),
                 ),
@@ -244,9 +259,10 @@ class _WorkspaceSplitState extends State<WorkspaceSplit>
                         alignment: Alignment.topCenter,
                         minHeight: 0,
                         // Sohbet sıfır yükseklikte kurulmasın (taşma hatası).
-                        maxHeight: box.maxHeight * 0.4 > usable * (1 - ratio)
-                            ? box.maxHeight * 0.4
-                            : usable * (1 - ratio),
+                        maxHeight: math.max(
+                          box.maxHeight * 0.4,
+                          usable * (1 - ratio) + safeBottom,
+                        ),
                         child: widget.bottom,
                       ),
                     ),

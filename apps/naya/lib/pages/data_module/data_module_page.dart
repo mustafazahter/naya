@@ -134,6 +134,17 @@ class _ReaderState extends State<_Reader> {
     'faultIsolation': 'Arıza bulma',
     'description': 'Tanım',
     'illustratedPartsCatalog': 'Parça kataloğu',
+    'brDoc': 'İş kuralları',
+    'brex': 'İş kuralı denetimi',
+    'crew': 'Ekip prosedürü',
+    'checkList': 'Kontrol listesi',
+    'frontMatter': 'Ön sayfalar',
+    'learning': 'Eğitim',
+    'wiringData': 'Kablo verisi',
+    'commonRepository': 'Ortak bilgi deposu',
+    'applicCrossRefTable': 'Uygulanabilirlik tablosu',
+    'condCrossRefTable': 'Koşul tablosu',
+    'productCrossRefTable': 'Ürün tablosu',
   };
 
   @override
