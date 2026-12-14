@@ -359,6 +359,71 @@ void main() {
     }
   });
 
+  group('iş kuralı belgesi (brDoc)', () {
+    final doc = _parse('''
+<brDoc>
+  <brLevelledPara><title>BRDP grubu 1</title>
+    <brPara brDecisionPointUniqueIdent="BRDP-S1-00003">
+      <brRelatedTo>
+        <brCategoryGroup><brCategory><title>Genel</title>
+          <brCategoryDescription><para>Her maddede tekrar eden kategori açıklaması.</para></brCategoryDescription>
+        </brCategory></brCategoryGroup>
+      </brRelatedTo>
+      <brDecisionPointContent>
+        <title>Kullanılacak S1000D sürümü</title>
+        <brDecisionPointText><para>Hangi sürümün kullanılacağına karar verin.</para></brDecisionPointText>
+        <brDecisionPointValueGroup brDecisionValueSelection="single">
+          <brDecisionPointValue brDecisionValueAllowed="4-1"><para>S1000D 4.1</para></brDecisionPointValue>
+          <brDecisionPointValue brDecisionValueAllowed="5-0"/>
+        </brDecisionPointValueGroup>
+      </brDecisionPointContent>
+      <brDecision brDecisionIdentNumber="BR-00003">
+        <brDecisionValueGroup><brDecisionValue brDecisionValueRegistered="5-0"/></brDecisionValueGroup>
+      </brDecision>
+      <brAudit><brCurrentStatus brStatus="brstatus01"/></brAudit>
+    </brPara>
+  </brLevelledPara>
+</brDoc>''');
+
+    test('bölümler, karar noktası başlığı ve açıklaması', () {
+      final group = doc.blocks.single as DmSection;
+      expect(group.title, 'BRDP grubu 1');
+      final rule = group.blocks.single as DmSection;
+      expect(rule.title, 'Kullanılacak S1000D sürümü');
+      expect(
+        (rule.blocks.first as DmParagraph).text.text,
+        'Hangi sürümün kullanılacağına karar verin.',
+      );
+    });
+
+    test('seçenekler ve karar ayrı listeler; boş değer adıyla yazılır', () {
+      final rule = (doc.blocks.single as DmSection).blocks.single as DmSection;
+      final terms = rule.blocks.whereType<DmDefinitionList>().single.items;
+      expect(terms.map((t) => t.term.text), ['Seçenekler', 'Karar']);
+      final options = terms[0].blocks.single as DmList;
+      expect(options.items.map((i) => i.text), ['S1000D 4.1', '5-0']);
+      final decision = terms[1].blocks.single as DmList;
+      expect(decision.items.map((i) => i.text), ['5-0']);
+    });
+
+    test('kategori açıklaması ve denetim kaydı okuyucuya girmez', () {
+      expect(_flatten(doc), isNot(contains('tekrar eden kategori')));
+    });
+  });
+
+  test('tanınmayan ama yapılı eleman düzleşmez', () {
+    final doc = _parse('''
+<description>
+  <projeBolumu><title>Proje bölümü</title>
+    <para>Birinci paragraf.</para>
+    <para>İkinci paragraf.</para>
+  </projeBolumu>
+</description>''');
+    final section = doc.blocks.single as DmSection;
+    expect(section.title, 'Proje bölümü');
+    expect(section.blocks, hasLength(2));
+  });
+
   group('tanım listesi, kod ve tablo', () {
     final doc = _parse('''
 <description>

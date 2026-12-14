@@ -143,4 +143,76 @@ void main() {
     expect(find.text(_dm1), findsWidgets);
     expect(find.text('Yayında geçmeyenler'), findsNothing);
   });
+
+  testWidgets('aynı adlı DM\'ler açılır grupta, bilgi adıyla', (tester) async {
+    tester.view.physicalSize = const Size(900, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    const codes = [
+      'DMC-X-A-00-00-00-00A-001A-D',
+      'DMC-X-A-00-00-00-00A-002A-D',
+      'DMC-X-A-00-00-00-00A-009A-D',
+      'DMC-X-A-11-00-00-00A-040A-D',
+    ];
+    DmDocument doc(String tech, String? info) => DmDocument.parse(
+      '''
+<dmodule><identAndStatusSection><dmAddress><dmIdent>
+  <dmCode modelIdentCode="X" systemDiffCode="A" systemCode="00" subSystemCode="0"
+    subSubSystemCode="0" assyCode="00" disassyCode="00" disassyCodeVariant="A"
+    infoCode="001" infoCodeVariant="A" itemLocationCode="D"/>
+  <issueInfo issueNumber="001" inWork="00"/><language languageIsoCode="en" countryIsoCode="US"/>
+</dmIdent><dmAddressItems><issueDate year="2026" month="1" day="1"/>
+  <dmTitle><techName>$tech</techName>${info == null ? '' : '<infoName>$info</infoName>'}</dmTitle>
+</dmAddressItems></dmAddress><dmStatus/></identAndStatusSection>
+<content><description><levelledPara><para>x</para></levelledPara></description></content></dmodule>''',
+    );
+    final docs = {
+      codes[0]: doc('Bicycle', 'Title page'),
+      codes[1]: doc('Bicycle', null),
+      codes[2]: doc('bicycle', 'Highlights'),
+      codes[3]: doc('Brake', 'Description'),
+    };
+    final opened = <String>[];
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          productContentProvider.overrideWith(
+            (ref, id) => ProductContent(
+              productId: 'p',
+              parts: PartsFile(const []),
+              entryNames: [for (final c in codes) 'csdb/${c}_001-00_EN-US.XML'],
+            ),
+          ),
+          publicationProvider.overrideWith((ref, id) => null),
+          dataModuleProvider.overrideWith((ref, key) async => docs[key.dmc]!),
+        ],
+        child: MaterialApp(
+          theme: buildTheme(Brightness.dark),
+          home: Scaffold(
+            body: BookPanel(
+              productId: 'p',
+              title: 'Araç',
+              onOpenModule: opened.add,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Üç "Bicycle" tek grup; tek "Brake" düz satır.
+    expect(find.text('Bicycle'), findsOneWidget);
+    expect(find.text('3 veri modülü'), findsOneWidget);
+    expect(find.text('Brake'), findsOneWidget);
+    expect(find.text('1. Title page'), findsNothing);
+
+    await tester.tap(find.text('Bicycle'));
+    await tester.pumpAndSettle();
+    expect(find.text('1. Title page'), findsOneWidget);
+    expect(find.text('2. Bicycle'), findsOneWidget);
+    expect(find.text('3. Highlights'), findsOneWidget);
+
+    await tester.tap(find.text('3. Highlights'));
+    expect(opened, [codes[2]]);
+  });
 }

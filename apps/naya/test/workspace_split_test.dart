@@ -67,4 +67,15 @@ void main() {
     final hint = tester.getTopLeft(find.text('3B modeli aç'));
     expect(hint.dy, greaterThanOrEqualTo(40));
   });
+
+  testWidgets('model tam ekranken tutamaç gezinme çubuğunun üstünde kalır', (
+    tester,
+  ) async {
+    tester.view.padding = const FakeViewPadding(top: 40, bottom: 48);
+    final controller = await pump(tester);
+    controller.animateTo(SplitController.viewerOnly);
+    await tester.pumpAndSettle();
+    final handle = tester.getRect(find.byType(GestureDetector).last);
+    expect(handle.bottom, lessThanOrEqualTo(828 - 48));
+  });
 }

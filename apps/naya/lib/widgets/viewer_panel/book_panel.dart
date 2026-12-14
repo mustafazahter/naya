@@ -195,12 +195,11 @@ class _Contents extends StatelessWidget {
                 const SizedBox(height: NayaSpace.lg),
                 const _EntryTitle('Yayında geçmeyenler', depth: 0),
               ],
-              for (final code in rest)
-                _ModuleRow(
-                  code: code,
-                  content: content,
-                  onOpenModule: onOpenModule,
-                ),
+              _ModuleList(
+                rows: [for (final code in rest) (code: code, title: null)],
+                content: content,
+                onOpenModule: onOpenModule,
+              ),
             ],
           ],
         ),
@@ -231,13 +230,14 @@ class _Entry extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         if (entry.title.isNotEmpty) _EntryTitle(entry.title, depth: depth),
-        for (final ref in entry.dmRefs)
-          _ModuleRow(
-            code: '${ref.code}',
-            title: ref.title,
-            content: content,
-            onOpenModule: onOpenModule,
-          ),
+        _ModuleList(
+          rows: [
+            for (final ref in entry.dmRefs)
+              (code: '${ref.code}', title: ref.title),
+          ],
+          content: content,
+          onOpenModule: onOpenModule,
+        ),
         for (final child in entry.children)
           _Entry(
             child,
@@ -272,6 +272,270 @@ class _EntryTitle extends StatelessWidget {
                 color: c.text,
                 fontWeight: FontWeight.w600,
               ),
+      ),
+    );
+  }
+}
+
+typedef _ModuleRef = ({String code, String? title});
+
+/// DM satırları. Aynı adı taşıyan DM'ler (örneğin üç ayrı "Bicycle")
+/// tek bir açılır grupta toplanır; grubun içinde her biri bilgi adıyla
+/// (`infoName`) ya da sırasıyla okunur. Adı henüz yüklenmeyen DM tek
+/// satır olarak durur, ad gelince grubuna katılır.
+class _ModuleList extends ConsumerWidget {
+  const _ModuleList({
+    required this.rows,
+    required this.content,
+    required this.onOpenModule,
+  });
+
+  final List<_ModuleRef> rows;
+  final ProductContent content;
+  final ValueChanged<String> onOpenModule;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final groups = <String, List<_ModuleRef>>{};
+    final order = <Object>[];
+    for (final row in rows) {
+      final name = _moduleName(ref, content, row);
+      if (name == null) {
+        order.add(row);
+        continue;
+      }
+      final key = name.trim().toLowerCase();
+      final group = groups[key];
+      if (group == null) {
+        groups[key] = [row];
+        order.add(key);
+      } else {
+        group.add(row);
+      }
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final item in order)
+          switch (item) {
+            final String key when groups[key]!.length > 1 => _ModuleGroup(
+              name: _moduleName(ref, content, groups[key]!.first)!,
+              rows: groups[key]!,
+              content: content,
+              onOpenModule: onOpenModule,
+            ),
+            final String key => _ModuleRow(
+              code: groups[key]!.single.code,
+              title: groups[key]!.single.title,
+              content: content,
+              onOpenModule: onOpenModule,
+            ),
+            final _ModuleRef row => _ModuleRow(
+              code: row.code,
+              title: row.title,
+              content: content,
+              onOpenModule: onOpenModule,
+            ),
+            _ => const SizedBox.shrink(),
+          },
+      ],
+    );
+  }
+}
+
+/// Satırda görünecek ad: PM'in verdiği başlık, yoksa DM'in teknik adı.
+/// Dosyada olmayan DM'in adı kodudur. Yüklenirken null.
+String? _moduleName(WidgetRef ref, ProductContent content, _ModuleRef row) {
+  if (row.title case final t? when t.isNotEmpty) return t;
+  if (content.dmPath(row.code) == null) return row.code;
+  return switch (ref.watch(
+    dataModuleProvider((productId: content.productId, dmc: row.code)),
+  )) {
+    AsyncData(:final value) => value.techName,
+    AsyncError() => row.code,
+    _ => null,
+  };
+}
+
+/// Aynı adlı DM'lerin açılır grubu: başlıkta ad ve sayı, açılınca her DM
+/// bilgi adıyla ya da sıra numarasıyla.
+class _ModuleGroup extends ConsumerStatefulWidget {
+  const _ModuleGroup({
+    required this.name,
+    required this.rows,
+    required this.content,
+    required this.onOpenModule,
+  });
+
+  final String name;
+  final List<_ModuleRef> rows;
+  final ProductContent content;
+  final ValueChanged<String> onOpenModule;
+
+  @override
+  ConsumerState<_ModuleGroup> createState() => _ModuleGroupState();
+}
+
+class _ModuleGroupState extends ConsumerState<_ModuleGroup> {
+  var _open = false;
+
+  /// Grubun içindeki satırın adı: DM'in bilgi adı (Description, Operation),
+  /// yoksa sırası.
+  String _label(int index, _ModuleRef row) {
+    final content = widget.content;
+    if (content.dmPath(row.code) != null) {
+      final doc = ref
+          .watch(
+            dataModuleProvider((productId: content.productId, dmc: row.code)),
+          )
+          .value;
+      final info = doc?.infoName;
+      if (info != null && info.trim().isNotEmpty) return '${index + 1}. $info';
+    }
+    return '${index + 1}. ${widget.name}';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: NayaSpace.sm),
+      child: Panel(
+        padding: EdgeInsets.zero,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Semantics(
+              button: true,
+              expanded: _open,
+              child: InkWell(
+                onTap: () => setState(() => _open = !_open),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: NayaSpace.lg,
+                    vertical: NayaSpace.md,
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.folder_copy_outlined,
+                        size: 18,
+                        color: c.platinum,
+                      ),
+                      const SizedBox(width: NayaSpace.md),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              widget.name,
+                              style: context.text.body.copyWith(color: c.text),
+                            ),
+                            Text(
+                              '${widget.rows.length} veri modülü',
+                              style: context.text.mono.copyWith(
+                                fontSize: 11,
+                                color: c.textMuted,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      AnimatedRotation(
+                        turns: _open ? 0.5 : 0,
+                        duration: NayaMotion.base,
+                        curve: NayaMotion.standard,
+                        child: Icon(
+                          Icons.expand_more,
+                          size: 20,
+                          color: c.textMuted,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            AnimatedSize(
+              duration: NayaMotion.base,
+              curve: NayaMotion.standard,
+              alignment: Alignment.topCenter,
+              child: !_open
+                  ? const SizedBox(width: double.infinity)
+                  : Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Divider(height: 1, thickness: 1, color: c.line),
+                        for (final (i, row) in widget.rows.indexed)
+                          _GroupItem(
+                            label: _label(i, row),
+                            code: row.code,
+                            available: widget.content.dmPath(row.code) != null,
+                            onTap: () => widget.onOpenModule(row.code),
+                          ),
+                      ],
+                    ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Grubun içindeki DM: içeriden başlayan, ince ayraçlı satır.
+class _GroupItem extends StatelessWidget {
+  const _GroupItem({
+    required this.label,
+    required this.code,
+    required this.available,
+    required this.onTap,
+  });
+
+  final String label;
+  final String code;
+  final bool available;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    return InkWell(
+      onTap: available ? onTap : null,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(
+          NayaSpace.lg + 18 + NayaSpace.md,
+          NayaSpace.md,
+          NayaSpace.lg,
+          NayaSpace.md,
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    label,
+                    style: context.text.body.copyWith(
+                      color: available ? c.text : c.textMuted,
+                    ),
+                  ),
+                  Text(
+                    available ? code : '$code · bu dosyada yok',
+                    overflow: TextOverflow.ellipsis,
+                    style: context.text.mono.copyWith(
+                      fontSize: 11,
+                      color: c.textMuted,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            if (available)
+              Icon(Icons.chevron_right, size: 18, color: c.textMuted),
+          ],
+        ),
       ),
     );
   }
