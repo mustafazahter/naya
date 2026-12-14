@@ -128,7 +128,12 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
   void _next() => _go(_index + 1);
   void _back() => _go(_index - 1);
 
+  /// Bitiş bir kez çalışır; ikinci çağrı ikinci bir geri dönüş yapmasın.
+  var _closing = false;
+
   Future<void> _finish(OnboardingExit exit) async {
+    if (_closing) return;
+    _closing = true;
     // Saklama bitmeden sayfa kapanırsa da bayrak bellekte izlendi olur.
     final saving = ref.read(onboardingPreferenceProvider.notifier).markSeen();
     widget.onDone(exit);

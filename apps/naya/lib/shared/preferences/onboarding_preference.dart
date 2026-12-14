@@ -5,8 +5,9 @@ import 'preference_store.dart';
 /// Tanıtım izlendi mi. İlk açılışta bir kez gösterilir; atlanınca ya da
 /// bitince cihazda saklanır. Ayarlardan yeniden açılabilir.
 ///
-/// Saklı değer okunmadan önce "izlendi" sayılır: değer yüklenmemişse
-/// (testler, okuma hatası) kullanıcının önüne tanıtım çıkmaz.
+/// [load] çağrılmadan önce "izlendi" sayılır: değeri yüklemeyen testlerde
+/// tanıtım çıkmaz. Yüklenirken depo okunamazsa (gizli pencere) tanıtım
+/// gösterilir.
 class OnboardingPreference extends Notifier<bool> {
   static const _key = 'naya.intro';
 
