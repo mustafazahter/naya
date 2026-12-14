@@ -74,6 +74,8 @@ const SETTLE_MS = 220;
 
 /** Model, serbest alanın en fazla bu oranını kaplar; kenarlarda pay kalır. */
 const FILL = 0.86;
+/** Bu kadar pikselden az kayan basış dokunuştur, sürükleme değil. */
+const TAP_SLOP = 6;
 
 /** Cevap beklenirken bir geçişin süresi. */
 const SEARCH_SECONDS = 2.4;
@@ -245,6 +247,14 @@ export class NayaViewer {
    * bir parçaya gidilmedi. Görünen alan değişince kadraj yalnız bu
    * durumda kendiliğinden yeniden kurulur; kullanıcının açısı bozulmaz. */
   private atHome = false;
+  /** Kullanıcının hareketi başladığında kamera; titremeyi ayırmak için. */
+  private grab: CameraPose | null = null;
+  /** [grab] tekerlekten alındı; tekerlek durunca bırakılır. */
+  private wheelGrab = false;
+  private wheelTimer = 0;
+  /** Süren dokunuşta (bir ya da birkaç parmak) herhangi bir parmağın
+   * bastığı yerden en çok uzaklaştığı (px). */
+  private pointerTravel = 0;
   /** Görünen alan değişip durunca kadrajı yeniden kuran zamanlayıcı. */
   private settleTimer = 0;
   /** Görünen alan açılış sürerken değişti; açılış bitince kadraj kurulur. */
@@ -319,11 +329,53 @@ export class NayaViewer {
     this.controls.draggingSmoothTime = 0.12;
     this.controls.minPolarAngle = 0.15;
     this.controls.maxPolarAngle = Math.PI / 2 - 0.04;
-    // Yalnız kullanıcının hareketinde gelir, kodun kamera hareketlerinde değil.
-    this.controls.addEventListener("controlstart", () => (this.atHome = false));
-    // Tekerlek ve dokunmatik yüzeyle yakınlaştırma controlstart göndermiyor;
-    // yoksa yakınlaşılan model boşluklar değişince başlangıç kadrajına dönüyordu.
-    canvas.addEventListener("wheel", () => (this.atHome = false), { passive: true });
+    // Kullanıcı kamerayı gerçekten oynatınca kadraj artık onun: boşluklar
+    // değişince açısına ve yakınlığına dokunulmaz. Olaylar yalnız
+    // kullanıcının hareketinde gelir, kodun kamera hareketlerinde değil.
+    // Boş yere dokunmak da controlstart gönderiyor; parmağın titremesi
+    // kadraj sayılmasın diye parmak dokunma eşiğinden (TAP_SLOP) fazla
+    // yol alınca ya da yakınlık/konum gerçekten değişince bitiyor. Açıyla
+    // ölçülmüyor: sürüklemenin açısı tuvalin boyuna bağlı, küçük tuvalde
+    // birkaç piksel bile büyük açı ediyor.
+    this.controls.addEventListener("controlstart", () => {
+      // Sürükleme tekerleğin bıraktığı konumu devralır; tekerleğin
+      // zamanlayıcısı sürüklemenin ortasında onu silmesin.
+      window.clearTimeout(this.wheelTimer);
+      this.wheelGrab = false;
+      this.grab = this.cameraPose();
+    });
+    this.controls.addEventListener("control", () => {
+      if (!this.atHome) return;
+      if (this.pointerTravel > TAP_SLOP || (this.grab && movedFrom(this.grab, this.cameraPose()))) {
+        this.atHome = false;
+      }
+    });
+    this.controls.addEventListener("controlend", () => {
+      if (!this.wheelGrab) this.grab = null;
+    });
+    this.trackPointers(canvas);
+    // Tekerlek controlstart göndermeden control gönderir, yakınlaşma
+    // sınırındayken kamera kıpırdamasa da. Başlangıç konumu camera-controls'un
+    // tuvaldeki dinleyicisinden önce alınır: pencerenin yakalama evresi
+    // tuvalin bütün dinleyicilerinden önce çalışır. Tekerlek bir süre durunca
+    // bırakılır.
+    window.addEventListener(
+      "wheel",
+      (e) => {
+        if (e.target !== canvas) return;
+        if (!this.grab) {
+          this.grab = this.cameraPose();
+          this.wheelGrab = true;
+        }
+        if (!this.wheelGrab) return;
+        window.clearTimeout(this.wheelTimer);
+        this.wheelTimer = window.setTimeout(() => {
+          if (this.wheelGrab) this.grab = null;
+          this.wheelGrab = false;
+        }, 400);
+      },
+      { capture: true, passive: true },
+    );
 
     this.listenForTaps(canvas);
     this.listenForHover(canvas);
@@ -463,8 +515,10 @@ export class NayaViewer {
     this.explodeTarget = target;
     this.emitState();
     if (this.isolated || !this.model) return;
-    const box = this.boxAt(target);
-    void this.controls.fitToBox(box, true, this.paddingFor(box));
+    // fitToBox açıyı en yakın eksene yuvarlıyordu; birleştirince model
+    // önden kalıyordu. Açı korunur, parçaların varacağı kutu o açıdan
+    // izdüşürülür.
+    void this.fitCurrent(true);
   }
 
   /** Uygulamanın tuvalin üstüne çizdiği düğme ve yazıların kapladığı kenarlar (CSS px). */
@@ -501,41 +555,6 @@ export class NayaViewer {
     // Android'de bölme sürüklenince tuval aynı kalır, değişen yalnız taşma
     // payı; uygulama onu hareket durunca gönderir.
     else this.scheduleSettle();
-  }
-
-  /**
-   * fitToBox'ın payları dünya biriminde. Model, tuvalin uygulama düğmeleri
-   * ve başlığı dışında kalan serbest alanına sığacak ve ortalanacak
-   * şekilde hesaplanır: önce modelin piksel ölçeği bulunur (genişlik ya da
-   * yükseklik, hangisi darsa), sonra paylar kutunun en-boy oranı tuvalinkine
-   * eşit olacak şekilde dağıtılır. Böylece fitToBox hangi kenara göre
-   * sığdırırsa sığdırsın aynı sonuç çıkar. Eski hesap yalnız yüksekliğe
-   * göre sığdırmada doğruydu; geniş modellerde ya da Android'in uzun
-   * tuvalinde model başlığın altına giriyordu.
-   * fitToBox kamerayı en yakın eksene çevirdiği için genişlik o eksenden alınır.
-   */
-  private paddingFor(box: THREE.Box3) {
-    const { clientWidth: w, clientHeight: h } = this.renderer.domElement;
-    const size = box.getSize(new THREE.Vector3());
-    const sideView = Math.round(this.controls.azimuthAngle / (Math.PI / 2)) % 2 !== 0;
-    const width = Math.max(sideView ? size.z : size.x, 1e-6);
-    const height = Math.max(size.y, 1e-6);
-    const { top, right, bottom, left } = this.freeArea();
-    const freeW = w - left - right;
-    const freeH = h - top - bottom;
-    if (!w || !h || freeW <= 0 || freeH <= 0) {
-      return { paddingTop: 0.15, paddingBottom: 0.15, paddingLeft: 0.15, paddingRight: 0.15 };
-    }
-    // Dünya biriminin piksel karşılığı (modelin ön yüzünde).
-    const scale = Math.min((freeW * FILL) / width, (freeH * FILL) / height);
-    const spareX = (freeW / scale - width) / 2;
-    const spareY = (freeH / scale - height) / 2;
-    return {
-      paddingTop: top / scale + spareY,
-      paddingBottom: bottom / scale + spareY,
-      paddingLeft: left / scale + spareX,
-      paddingRight: right / scale + spareX,
-    };
   }
 
   /** Parçalar [amount] kadar açıkken modelin kapladığı kutu. */
@@ -817,7 +836,7 @@ export class NayaViewer {
       this.refit(natural);
     } else if (this.settlePending) {
       this.settlePending = false;
-      if (this.atHome && !this.isolated && this.explodeTarget === 0) void this.frameModel(true);
+      if (this.atHome && !this.scanning) void this.fitCurrent(true);
     }
     intro.done();
   }
@@ -907,11 +926,9 @@ export class NayaViewer {
   }
 
   /**
-   * Kamerayı yönünü değiştirmeden modelin şimdiki hâline sığdırır.
-   * fitToBox kamerayı en yakın eksene çeviriyor; açılıştan sonra bu, üç
-   * çeyrek açıdan bir anda karşıdan bakışa atlamak demekti. Açı bu yüzden
-   * fitToBox'tan sonra eski hedefine geri konur. [smooth] açılış kendi
-   * bittiğinde: kamera süzülmesinin ortasında sıçramasın.
+   * Kamerayı yönünü değiştirmeden modelin şimdiki hâline sığdırır
+   * (tuvalin genişliği değişti). [smooth] açılış kendi bittiğinde: kamera
+   * süzülmesinin ortasında sıçramasın.
    */
   private refit(smooth = false): void {
     if (!this.model) return;
@@ -919,19 +936,7 @@ export class NayaViewer {
       this.refitPending = true;
       return;
     }
-    // Başlangıç kadrajındaysa açı korunur; fitToBox kamerayı en yakın
-    // eksene çevirir (F-16 açılıştan sonra önden görünüyordu).
-    if (this.atHome && !this.isolated && this.explodeTarget === 0) {
-      void this.frameModel(smooth);
-      return;
-    }
-    // Kullanıcı döndürdüyse fitToBox'tan sonra açısı geri konur.
-    const box = this.isolated
-      ? new THREE.Box3().setFromObject(this.isolated.node)
-      : this.boxAt(this.explodeTarget);
-    const angle = this.controls.getSpherical(new THREE.Spherical(), true);
-    void this.controls.fitToBox(box, smooth, this.paddingFor(box));
-    void this.controls.rotateTo(angle.theta, angle.phi, smooth);
+    void this.fitCurrent(smooth);
   }
 
   /** Modeli zemine oturtur ve yatayda ortalar. */
@@ -1070,6 +1075,14 @@ export class NayaViewer {
     this.sun.shadow.normalBias = texel * 1.5;
   }
 
+  /** Kameranın gitmekte olduğu konum (kullanıcının hareketini ölçmek için). */
+  private cameraPose(): CameraPose {
+    return {
+      distance: this.controls.getSpherical(new THREE.Spherical(), true).radius,
+      target: this.controls.getTarget(new THREE.Vector3(), true),
+    };
+  }
+
   /**
    * Başlangıç kadrajı: bütün model, hafif yukarıdan, önden üç çeyrek açı.
    * Uygulamanın başlığı ve düğmeleri boşluk olarak hesaba katılır; model
@@ -1082,37 +1095,59 @@ export class NayaViewer {
   }
 
   /**
-   * Kamerayı başlangıç açısına koyar ve [box]'ı serbest alana sığdırıp
-   * ortalar. fitToBox kamerayı en yakın eksene çevirip ona göre sığdırdığı
-   * için kullanılmıyor: üç çeyrek açıda, hele yukarıdan bakınca, uzun
-   * modellerin (uçak, tank) izdüşümü eksen görünümündekinden yüksek oluyor
-   * ve kuyruk başlığın altına giriyordu. Burada kutunun köşeleri o açıdan
-   * gerçekten izdüşürülür.
+   * Kamerayı başlangıç açısına koyar ve modelin şimdiki hâlini ([viewPoints])
+   * serbest alana sığdırıp ortalar. fitToBox kamerayı en yakın eksene
+   * çevirip ona göre sığdırdığı için kullanılmıyor: üç çeyrek açıda, hele
+   * yukarıdan bakınca, uzun modellerin (uçak, tank) izdüşümü eksen
+   * görünümündekinden yüksek oluyor ve kuyruk başlığın altına giriyordu.
+   * Burada noktalar o açıdan gerçekten izdüşürülür.
    */
   private frameHome(animate: boolean): Promise<void> {
     this.atHome = true;
+    return this.fitPoints(this.viewPoints(), HOME_AZIMUTH, HOME_POLAR, animate);
+  }
+
+  /**
+   * Kameranın şimdiki (ya da gitmekte olduğu) açısını koruyarak modelin
+   * şimdiki hâlini serbest alana sığdırır: ayrılmışsa parçaların varacağı
+   * kutu, yalnız bir parça gösteriliyorsa o parça.
+   */
+  private fitCurrent(animate: boolean): Promise<void> {
+    const angle = this.controls.getSpherical(new THREE.Spherical(), true);
+    return this.fitPoints(this.viewPoints(), angle.theta, angle.phi, animate);
+  }
+
+  /** Sığdırılacak noktalar: modelin yüzeyinden seçilenler ya da kutu köşeleri. */
+  private viewPoints(): THREE.Vector3[] {
+    if (!this.model) return [];
+    if (this.isolated) return boxCorners(new THREE.Box3().setFromObject(this.isolated.node));
+    if (this.explodeTarget > 0) return boxCorners(this.boxAt(this.explodeTarget));
+    return this.outline.length > 0 ? this.outline : boxCorners(new THREE.Box3().setFromObject(this.model));
+  }
+
+  /**
+   * [points]'i (azimut [theta], kutup [phi]) açısından izdüşürüp serbest
+   * alana sığdıracak uzaklığı ikiye bölmeyle bulur, izdüşümü serbest alanın
+   * ortasına kaydırır.
+   */
+  private fitPoints(points: THREE.Vector3[], theta: number, phi: number, animate: boolean): Promise<void> {
     const { clientWidth: w, clientHeight: h } = this.renderer.domElement;
     const { top, right, bottom, left } = this.freeArea();
     const freeW = w - left - right;
     const freeH = h - top - bottom;
-    if (!this.model || !w || !h || freeW <= 0 || freeH <= 0) return Promise.resolve();
-    const box = new THREE.Box3().setFromPoints(this.outline);
-    if (box.isEmpty()) box.setFromObject(this.model);
+    if (!this.model || !w || !h || freeW <= 0 || freeH <= 0 || points.length === 0) return Promise.resolve();
+    const box = new THREE.Box3().setFromPoints(points);
+    if (box.isEmpty()) return Promise.resolve();
     const center = box.getCenter(new THREE.Vector3());
     const size = box.getSize(new THREE.Vector3());
-    if (size.lengthSq() === 0) return Promise.resolve();
+    if (!Number.isFinite(size.lengthSq()) || size.lengthSq() === 0) return Promise.resolve();
 
     // Hedeften kameraya yön (camera-controls'un küresel açılarıyla).
-    const dir = new THREE.Vector3().setFromSphericalCoords(1, HOME_POLAR, HOME_AZIMUTH);
+    const dir = new THREE.Vector3().setFromSphericalCoords(1, phi, theta);
     const forward = dir.clone().negate();
     const rightAxis = new THREE.Vector3().crossVectors(forward, this.camera.up).normalize();
     const upAxis = new THREE.Vector3().crossVectors(rightAxis, forward);
-    const corners = this.outline.map((p) => p.clone().sub(center));
-    if (corners.length === 0) {
-      for (const x of [box.min.x, box.max.x])
-        for (const y of [box.min.y, box.max.y])
-          for (const z of [box.min.z, box.max.z]) corners.push(new THREE.Vector3(x, y, z).sub(center));
-    }
+    const corners = points.map((p) => p.clone().sub(center));
 
     const tanV = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
     const tanH = tanV * (w / h);
@@ -1188,9 +1223,10 @@ export class NayaViewer {
         this.settlePending = true;
         return;
       }
-      if (!this.atHome || !this.model || this.scanning) return;
-      if (this.isolated || this.explodeTarget > 0) return;
-      void this.frameModel(true);
+      // Kadraj kodun kurduğu gibiyse (kullanıcı oynatmadı) model yeni alana
+      // sığdırılır; açı aynı kalır (beklerken dönen kamera, ayrılmış hâl).
+      if (!this.atHome || !this.model || this.scanning || this.isolated) return;
+      void this.fitCurrent(true);
     }, SETTLE_MS);
   }
 
@@ -1247,12 +1283,43 @@ export class NayaViewer {
     this.options.onStateChange?.(state);
   }
 
+  /**
+   * Tuvalde başlayan dokunuşun parmaklarını izler, [pointerTravel]'ı
+   * günceller. Hareket ve bırakma camera-controls gibi belgede dinlenir:
+   * parmak tuvalden çıksa da yol sayılır, bırakma kaçmaz. Yol yeni bir
+   * dokunuşta sıfırlanır; ikinci parmak inince değil.
+   */
+  private trackPointers(canvas: HTMLCanvasElement): void {
+    const pressed = new Map<number, { x: number; y: number }>();
+    const doc = canvas.ownerDocument;
+    canvas.addEventListener("pointerdown", (e) => {
+      if (pressed.size === 0) this.pointerTravel = 0;
+      pressed.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    });
+    doc.addEventListener(
+      "pointermove",
+      (e) => {
+        const from = pressed.get(e.pointerId);
+        if (!from) return;
+        this.pointerTravel = Math.max(this.pointerTravel, Math.hypot(e.clientX - from.x, e.clientY - from.y));
+      },
+      { capture: true },
+    );
+    // Son parmak kalkınca yol sıfırlanır: sonradan gelen tekerlek ya da
+    // kodun kurduğu kadraj eski sürüklemenin yolunu görmesin.
+    const release = (e: PointerEvent) => {
+      if (pressed.delete(e.pointerId) && pressed.size === 0) this.pointerTravel = 0;
+    };
+    doc.addEventListener("pointerup", release, { capture: true });
+    doc.addEventListener("pointercancel", release, { capture: true });
+  }
+
   /** Sürükleme değil, kısa bir dokunuşsa parça seçilir. */
   private listenForTaps(canvas: HTMLCanvasElement): void {
     let down: { x: number; y: number } | null = null;
     canvas.addEventListener("pointerdown", (e) => (down = { x: e.clientX, y: e.clientY }));
     canvas.addEventListener("pointerup", (e) => {
-      if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 6) return;
+      if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > TAP_SLOP) return;
       const rect = canvas.getBoundingClientRect();
       const pointer = new THREE.Vector2(
         ((e.clientX - rect.left) / rect.width) * 2 - 1,
@@ -1507,6 +1574,28 @@ function cartonTexture(): THREE.CanvasTexture {
   texture.anisotropy = 4;
   cartonCache = texture;
   return texture;
+}
+
+/** Kutunun sekiz köşesi. */
+function boxCorners(box: THREE.Box3): THREE.Vector3[] {
+  const corners: THREE.Vector3[] = [];
+  if (box.isEmpty()) return corners;
+  for (const x of [box.min.x, box.max.x])
+    for (const y of [box.min.y, box.max.y])
+      for (const z of [box.min.z, box.max.z]) corners.push(new THREE.Vector3(x, y, z));
+  return corners;
+}
+
+type CameraPose = { distance: number; target: THREE.Vector3 };
+
+/**
+ * Kullanıcı kamerayı yakınlaştırdı ya da kaydırdı mı (tekerlek, iki parmak).
+ * Döndürme parmağın yoluyla ölçülür; burada sayılmaz.
+ */
+function movedFrom(a: CameraPose, b: CameraPose): boolean {
+  const zoom = Math.abs(a.distance - b.distance) / Math.max(a.distance, 1e-6);
+  const pan = a.target.distanceTo(b.target) / Math.max(a.distance, 1e-6);
+  return zoom > 0.01 || pan > 0.01;
 }
 
 /** Bir modelin geometri ve malzemelerini GPU'dan bırakır. */
