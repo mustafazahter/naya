@@ -28,6 +28,7 @@ class ModelViewerPanel extends StatefulWidget {
     this.partLabel,
     this.onOpenDetails,
     this.onShowGuide,
+    this.hasDetails,
     this.subtitle = '3D · sürükle ve döndür',
   });
 
@@ -59,6 +60,10 @@ class ModelViewerPanel extends StatefulWidget {
   /// Verilirse üst çubukta kılavuz görünümüne geçiş düğmesi çıkar
   /// (içe aktarılan S1000D paketi).
   final VoidCallback? onShowGuide;
+
+  /// Düğümün açılacak bir kartı var mı. Yoksa dokunuş yalnız seçer;
+  /// "tekrar dokun" ipucu çıkmaz. Verilmezse her düğümün kartı var sayılır.
+  final bool Function(String node)? hasDetails;
 
   /// Üst çubukta başlığın altındaki satır.
   final String subtitle;
@@ -116,6 +121,11 @@ class _ModelViewerPanelState extends State<ModelViewerPanel> {
     // İzole görünümde boşluğa dokunmak seçimi kaldırmasın; yoksa "bütün
     // modeli göster" düğmesi de kaybolur.
     if (id == null && _controller.isolated.value != null) return;
+    if (id != null && widget.hasDetails?.call(id) == false) {
+      _taps.reset();
+      setState(() => _selected = id);
+      return;
+    }
     final action = _taps.tap(id);
     setState(() => _selected = id);
     switch (action) {

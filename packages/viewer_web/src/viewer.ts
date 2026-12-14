@@ -1369,7 +1369,8 @@ function applyCartonLook(model: THREE.Object3D): void {
       addCartonUv(o.geometry);
     }
     for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
-      if (!(m instanceof THREE.MeshStandardMaterial)) continue;
+      // Kendi dokusu olan malzemeye dokunulmaz; şematik modelde yok.
+      if (!(m instanceof THREE.MeshStandardMaterial) || m.map) continue;
       m.map = texture;
       m.roughness = 0.8;
       m.metalness = 0;
@@ -1387,11 +1388,16 @@ function addCartonUv(geometry: THREE.BufferGeometry): void {
   const position = geometry.getAttribute("position");
   const normal = geometry.getAttribute("normal");
   if (!position || !normal) return;
+  // Konum kutunun içinde 0..1'e çekilir; küp birim olmasa da doku taşmaz.
+  geometry.computeBoundingBox();
+  const { min, max } = geometry.boundingBox!;
+  const size = new THREE.Vector3().subVectors(max, min);
+  const unit = (v: number, lo: number, span: number) => (span > 0 ? (v - lo) / span : 0.5);
   const uv = new Float32Array(position.count * 2);
   for (let i = 0; i < position.count; i++) {
-    const x = position.getX(i) + 0.5;
-    const y = position.getY(i) + 0.5;
-    const z = position.getZ(i) + 0.5;
+    const x = unit(position.getX(i), min.x, size.x);
+    const y = unit(position.getY(i), min.y, size.y);
+    const z = unit(position.getZ(i), min.z, size.z);
     const nx = normal.getX(i);
     const ny = normal.getY(i);
     const nz = normal.getZ(i);

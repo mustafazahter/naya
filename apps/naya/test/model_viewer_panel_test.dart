@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:naya/shared/ui/theme.dart';
+import 'package:naya/widgets/viewer_panel/model_frame_controller.dart';
 import 'package:naya/widgets/viewer_panel/part_tap_gate.dart';
 import 'package:naya/widgets/viewer_panel/view_switch_button.dart';
 import 'package:naya/widgets/viewer_panel/viewer_top_bar.dart';
@@ -58,5 +61,23 @@ void main() {
     await tester.tap(find.text('Kılavuz'));
     expect(shown, isTrue);
     expect(tester.takeException(), isNull);
+  });
+
+  test('yeni viewer kurulunca hazır olması yeniden beklenir', () async {
+    final controller = ModelFrameController();
+    controller.attach((_) {});
+    controller.markReady();
+    await controller.whenReady();
+
+    // Kılavuzdan modele dönüş: eski viewer gider, yenisi kurulur.
+    controller.detach();
+    controller.attach((_) {});
+    var ready = false;
+    unawaited(controller.whenReady().then((_) => ready = true));
+    await Future<void>.delayed(Duration.zero);
+    expect(ready, isFalse);
+    controller.markReady();
+    await Future<void>.delayed(Duration.zero);
+    expect(ready, isTrue);
   });
 }

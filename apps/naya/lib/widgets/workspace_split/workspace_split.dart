@@ -109,6 +109,8 @@ class _WorkspaceSplitState extends State<WorkspaceSplit>
   }
 
   void _onDragUpdate(DragUpdateDetails d, double height) {
+    // Alan tutamaçtan ve durum çubuğundan küçükse bölünecek yer yok.
+    if (height <= 0) return;
     _value.value = (_value.value + d.delta.dy / height).clamp(0.0, 1.0);
   }
 
