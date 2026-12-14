@@ -7,6 +7,7 @@ import '../../shared/ui/blueprint_backdrop.dart';
 import '../../shared/ui/components.dart';
 import '../../shared/ui/theme.dart';
 import '../../shared/ui/tokens.dart';
+import '../../shared/utils/turkish_text.dart';
 import 'view_switch_button.dart';
 
 /// Çalışma alanında 3D modelin yerinde duran kitap: yayının (PM)
@@ -304,7 +305,7 @@ class _ModuleList extends ConsumerWidget {
         order.add(row);
         continue;
       }
-      final key = name.trim().toLowerCase();
+      final key = turkishLowerCase(name.trim());
       final group = groups[key];
       if (group == null) {
         groups[key] = [row];
@@ -319,18 +320,22 @@ class _ModuleList extends ConsumerWidget {
         for (final item in order)
           switch (item) {
             final String key when groups[key]!.length > 1 => _ModuleGroup(
+              // Yüklenen DM grubuna katılınca açık grup kapanmasın.
+              key: ValueKey('grup:$key'),
               name: _moduleName(ref, content, groups[key]!.first)!,
               rows: groups[key]!,
               content: content,
               onOpenModule: onOpenModule,
             ),
             final String key => _ModuleRow(
+              key: ValueKey(groups[key]!.single.code),
               code: groups[key]!.single.code,
               title: groups[key]!.single.title,
               content: content,
               onOpenModule: onOpenModule,
             ),
             final _ModuleRef row => _ModuleRow(
+              key: ValueKey(row.code),
               code: row.code,
               title: row.title,
               content: content,
@@ -361,6 +366,7 @@ String? _moduleName(WidgetRef ref, ProductContent content, _ModuleRef row) {
 /// bilgi adıyla ya da sıra numarasıyla.
 class _ModuleGroup extends ConsumerStatefulWidget {
   const _ModuleGroup({
+    super.key,
     required this.name,
     required this.rows,
     required this.content,
@@ -468,6 +474,7 @@ class _ModuleGroupState extends ConsumerState<_ModuleGroup> {
                         Divider(height: 1, thickness: 1, color: c.line),
                         for (final (i, row) in widget.rows.indexed)
                           _GroupItem(
+                            key: ValueKey(row.code),
                             label: _label(i, row),
                             code: row.code,
                             available: widget.content.dmPath(row.code) != null,
@@ -486,6 +493,7 @@ class _ModuleGroupState extends ConsumerState<_ModuleGroup> {
 /// Grubun içindeki DM: içeriden başlayan, ince ayraçlı satır.
 class _GroupItem extends StatelessWidget {
   const _GroupItem({
+    super.key,
     required this.label,
     required this.code,
     required this.available,
@@ -544,6 +552,7 @@ class _GroupItem extends StatelessWidget {
 /// Bir DM satırı. PM başlık vermediyse DM'in kendi başlığı okunur.
 class _ModuleRow extends ConsumerWidget {
   const _ModuleRow({
+    super.key,
     required this.code,
     required this.content,
     required this.onOpenModule,

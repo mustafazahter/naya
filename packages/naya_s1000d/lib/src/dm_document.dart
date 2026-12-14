@@ -553,7 +553,7 @@ class _Blocks {
             ),
           );
         default:
-          blocks.addAll(_unknown(e));
+          blocks.addAll(_unknown(e, numberPrefix: numberPrefix));
       }
     }
     return blocks;
@@ -563,16 +563,19 @@ class _Blocks {
   /// (ve kendi düz metni yoksa) o yapı korunur; yoksa bütün metni tek
   /// paragraf olur. Eskiden her şey düzleşiyor, bölümler tek bir metin
   /// yığınına dönüşüyordu.
-  List<DmBlock> _unknown(XmlElement e) {
+  List<DmBlock> _unknown(XmlElement e, {String numberPrefix = ''}) {
+    // Koşul grubu (reqCondGroup) okuyucuda atlanıyor; içinde olduğu
+    // eleman eskisi gibi düz metin olarak okunur, koşullar kaybolmaz.
     final structured =
         e.childElements.any((k) => _structural.contains(k.name.local)) &&
+        !e.childElements.any((k) => k.name.local == 'reqCondGroup') &&
         !e.children.any((n) => n is XmlText && n.value.trim().isNotEmpty);
     if (!structured) {
       final text = DmDocument._text(e);
       return text.text.isEmpty ? const [] : [DmParagraph(text)];
     }
     final title = optionalText(e.getElement('title'));
-    final inner = read(e);
+    final inner = read(e, numberPrefix: numberPrefix);
     if (title == null || title.isEmpty) return inner;
     return [DmSection(title, inner)];
   }
@@ -589,6 +592,9 @@ class _Blocks {
     'note',
     'warning',
     'caution',
+    'proceduralStep',
+    'brLevelledPara',
+    'brPara',
   };
 
   /// İş kuralı maddesi (`brPara`): karar noktası ve verilen karar, karar
@@ -601,7 +607,7 @@ class _Blocks {
     final terms = <DmDefinition>[];
     if (point != null) {
       if (point.getElement('brDecisionPointText') case final t?) {
-        blocks.addAll(read(t));
+        blocks.addAll(_textual(t));
       }
       final options = _values(
         point.getElement('brDecisionPointValueGroup'),
@@ -612,19 +618,19 @@ class _Blocks {
         terms.add(DmDefinition(const DmText('Seçenekler'), [options.single]));
       }
       if (point.getElement('brDecisionPointExplanation') case final x?) {
-        blocks.addAll(read(x));
+        blocks.addAll(_textual(x));
       }
     }
     if (decision != null) {
       final made = <DmBlock>[
-        if (decision.getElement('brDecisionText') case final t?) ...read(t),
+        if (decision.getElement('brDecisionText') case final t?) ..._textual(t),
         ..._values(
           decision.getElement('brDecisionValueGroup'),
           'brDecisionValue',
           'brDecisionValueRegistered',
         ),
         if (decision.getElement('brDecisionExplanation') case final x?)
-          ...read(x),
+          ..._textual(x),
       ];
       final pending = optionalText(decision.getElement('brDecisionPending'));
       if (made.isEmpty && pending != null && pending.isNotEmpty) {
@@ -651,6 +657,17 @@ class _Blocks {
         para.getAttribute('brDecisionPointUniqueIdent') ??
         '';
     return [DmSection(title, blocks)];
+  }
+
+  /// Metin alanı (açıklama, karar metni): içinde paragraf varsa onlar,
+  /// paragrafsız düz metin varsa o metin tek paragraf. Başlığı atlanır.
+  List<DmBlock> _textual(XmlElement e) {
+    final own = e.children.any(
+      (n) => n is XmlText && n.value.trim().isNotEmpty,
+    );
+    if (!own) return read(e);
+    final text = DmDocument._text(e);
+    return text.text.isEmpty ? const [] : [DmParagraph(text)];
   }
 
   /// Karar noktasının seçenekleri ya da verilen karar: her değerin

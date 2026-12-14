@@ -190,6 +190,8 @@ class _WorkspaceSplitState extends State<WorkspaceSplit>
         // Tutamaç durum çubuğunun ve alttaki gezinme çubuğunun altına
         // girmesin: sohbet ya da model tam ekrana alınınca da güvenli alanın
         // içinde, tutulabilir kalır.
+        // Klavye açıkken alt pay sıfır: klavye gezinme çubuğunu örtüyor,
+        // gövde de zaten klavye kadar kısalıyor.
         final padding = MediaQuery.paddingOf(context);
         final safeTop = padding.top;
         final safeBottom = padding.bottom;

@@ -411,6 +411,45 @@ void main() {
     });
   });
 
+  test('paragrafsız karar metni ve açıklama kaybolmaz', () {
+    final doc = _parse('''
+<brDoc><brPara>
+  <brDecisionPointContent><title>Nokta</title>
+    <brDecisionPointText>Düz açıklama metni.</brDecisionPointText>
+  </brDecisionPointContent>
+  <brDecision><brDecisionText>Düz karar metni.</brDecisionText></brDecision>
+</brPara></brDoc>''');
+    final flat = _flatten(doc);
+    expect(flat, contains('düz açıklama metni.'));
+    expect(flat, contains('düz karar metni.'));
+  });
+
+  test('tanınmayan sarmalayıcıdaki koşullar kaybolmaz', () {
+    final doc = _parse('''
+<description>
+  <projeBolumu><title>Bölüm</title>
+    <para>Metin.</para>
+    <reqCondGroup><reqCondNoRef><reqCond>Araç kapalı.</reqCond></reqCondNoRef></reqCondGroup>
+  </projeBolumu>
+</description>''');
+    expect(_flatten(doc), contains('araç kapalı.'));
+  });
+
+  test('tanınmayan sarmalayıcıdaki adımlar üst numarayı sürdürür', () {
+    final doc = _parse('''
+<procedure><mainProcedure>
+  <proceduralStep><para>Bir.</para>
+    <projeGrubu>
+      <proceduralStep><para>İç bir.</para></proceduralStep>
+      <proceduralStep><para>İç iki.</para></proceduralStep>
+    </projeGrubu>
+  </proceduralStep>
+</mainProcedure></procedure>''');
+    final outer = doc.blocks.whereType<DmStep>().single;
+    final inner = outer.blocks.whereType<DmStep>().map((s) => s.number);
+    expect(inner, ['1.1', '1.2']);
+  });
+
   test('tanınmayan ama yapılı eleman düzleşmez', () {
     final doc = _parse('''
 <description>
