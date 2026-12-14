@@ -6,6 +6,7 @@ import 'package:flutter_web_plugins/url_strategy.dart';
 import 'app/app.dart';
 import 'shared/api/api_client.dart';
 import 'shared/api/token_store.dart';
+import 'shared/preferences/onboarding_preference.dart';
 import 'shared/preferences/theme_preference.dart';
 
 Future<void> main() async {
@@ -22,11 +23,13 @@ Future<void> main() async {
   // Android'de saklı oturum ilk istekten önce yüklensin; yoksa kütüphane
   // misafir gibi istenir ve kullanıcının dosyaları görünmez.
   // Seçilen tema da ilk kareden önce: açılışta yanlış tema yanıp sönmesin.
-  // İkisi paralel okunur; Keystore soğuk açılışta yavaş.
+  // Tanıtımın izlenip izlenmediği de: ilk adres buna göre seçilir.
+  // Üçü paralel okunur; Keystore soğuk açılışta yavaş.
   final container = ProviderContainer();
-  final (token, _) = await (
+  final (token, _, _) = await (
     container.read(tokenStoreProvider).read(),
     container.read(themePreferenceProvider.notifier).load(),
+    container.read(onboardingPreferenceProvider.notifier).load(),
   ).wait;
   container.read(apiClientProvider).token = token;
   runApp(

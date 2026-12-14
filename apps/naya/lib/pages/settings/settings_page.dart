@@ -13,9 +13,16 @@ import '../../shared/ui/tokens.dart';
 
 /// Ayarlar: hesap, OpenRouter anahtarı ve modellerin görevleri.
 class SettingsPage extends ConsumerWidget {
-  const SettingsPage({super.key, required this.onSignIn});
+  const SettingsPage({
+    super.key,
+    required this.onSignIn,
+    required this.onShowIntro,
+  });
 
   final VoidCallback onSignIn;
+
+  /// İlk açılıştaki tanıtımı yeniden açar.
+  final VoidCallback onShowIntro;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -44,6 +51,11 @@ class SettingsPage extends ConsumerWidget {
           ),
           const _Section(number: 4, title: 'Modeller', child: _RolesCard()),
         ],
+        _Section(
+          number: account != null ? 5 : 3,
+          title: 'Tanıtım',
+          child: _IntroCard(onShowIntro: onShowIntro),
+        ),
       ],
     );
   }
@@ -262,6 +274,47 @@ class _GuestCard extends StatelessWidget {
             label: 'Giriş yap',
             icon: Icons.login,
             onPressed: onSignIn,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// İlk açılıştaki tanıtımı yeniden açar.
+class _IntroCard extends StatelessWidget {
+  const _IntroCard({required this.onShowIntro});
+
+  final VoidCallback onShowIntro;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    // Hesap kartıyla aynı düzen: metin üstte, düğme altta tam genişlikte.
+    return Panel(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            'Belirtiden prosedüre NAYA\'nın nasıl çalıştığı, dört adımda.',
+            style: context.text.body,
+          ),
+          const SizedBox(height: NayaSpace.lg),
+          OutlinedButton.icon(
+            onPressed: onShowIntro,
+            icon: const Icon(Icons.play_arrow_rounded, size: 20),
+            label: const Text('Tanıtımı gör'),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: c.text,
+              side: BorderSide(color: c.lineStrong),
+              minimumSize: const Size.fromHeight(52),
+              textStyle: context.text.body.copyWith(
+                fontWeight: FontWeight.w600,
+              ),
+              shape: const RoundedRectangleBorder(
+                borderRadius: BorderRadius.all(NayaRadius.md),
+              ),
+            ),
           ),
         ],
       ),
