@@ -65,6 +65,16 @@ interface Scan {
 /** İlk boydaki dikey görüş açısı (derece). */
 const BASE_FOV = 35;
 
+/** Başlangıç açısı: önden üç çeyrek, hafif yukarıdan. */
+const HOME_AZIMUTH = -Math.PI / 5;
+const HOME_POLAR = Math.PI / 2.6;
+
+/** Görünen alan bu kadar ms değişmeden durunca kadraj yeniden kurulur. */
+const SETTLE_MS = 220;
+
+/** Model, serbest alanın en fazla bu oranını kaplar; kenarlarda pay kalır. */
+const FILL = 0.86;
+
 /** Cevap beklenirken bir geçişin süresi. */
 const SEARCH_SECONDS = 2.4;
 
@@ -231,6 +241,14 @@ export class NayaViewer {
   private renderedThisFrame = false;
   /** Açılış sürerken genişlik değişti; açılış bitince kadraj yeniden kurulur. */
   private refitPending = false;
+  /** Kamera hâlâ başlangıç kadrajında: kullanıcı döndürmedi, yakınlaşmadı,
+   * bir parçaya gidilmedi. Görünen alan değişince kadraj yalnız bu
+   * durumda kendiliğinden yeniden kurulur; kullanıcının açısı bozulmaz. */
+  private atHome = false;
+  /** Görünen alan değişip durunca kadrajı yeniden kuran zamanlayıcı. */
+  private settleTimer = 0;
+  /** Görünen alan açılış sürerken değişti; açılış bitince kadraj kurulur. */
+  private settlePending = false;
   private readonly controls: CameraControls;
   private readonly clock = new THREE.Clock();
   private readonly raycaster = new THREE.Raycaster();
@@ -248,6 +266,9 @@ export class NayaViewer {
   private sweepForward = true;
 
   private model: THREE.Object3D | null = null;
+  /** Toplu modelin yüzeyinden seçilmiş noktalar; başlangıç kadrajı bunların
+   * izdüşümüyle kurulur (kutunun köşeleri uçağı gereğinden küçük gösteriyordu). */
+  private outline: THREE.Vector3[] = [];
   private parts: Part[] = [];
   private selected: Part | null = null;
   /** Farenin üstünde durduğu parça (yalnız fareli cihazlarda). */
@@ -298,6 +319,8 @@ export class NayaViewer {
     this.controls.draggingSmoothTime = 0.12;
     this.controls.minPolarAngle = 0.15;
     this.controls.maxPolarAngle = Math.PI / 2 - 0.04;
+    // Yalnız kullanıcının hareketinde gelir, kodun kamera hareketlerinde değil.
+    this.controls.addEventListener("controlstart", () => (this.atHome = false));
 
     this.listenForTaps(canvas);
     this.listenForHover(canvas);
@@ -349,6 +372,7 @@ export class NayaViewer {
     // Plan kurulurken başka yükleme başlamış olabilir; ölçü burada geçerli olur.
     this.explodeLayers = scale.layers;
     this.explodeScale = { factor: scale.factor, spacing: scale.spacing };
+    this.outline = sampleOutline(this.model);
     this.addShadowCatcher(this.model);
     this.prepareBand(this.model);
     await this.frameModel(false);
@@ -396,17 +420,16 @@ export class NayaViewer {
 
     // Son kadraj: toplu model, üç çeyrek açı. Kamera oraya uzaktan ve
     // yandan süzülür.
-    void this.controls.fitToBox(model, false, { paddingTop: 0.15, paddingBottom: 0.15, paddingLeft: 0.15, paddingRight: 0.15 });
-    void this.controls.rotateTo(-Math.PI / 5, Math.PI / 2.6, false);
+    void this.frameHome(false);
     const distance = this.controls.distance;
     // Yan profilden başlar, üç çeyreğe döner (uçtan bakınca model ince
     // bir çubuk gibi görünüyordu).
-    void this.controls.rotateTo(-Math.PI / 5 + 0.95, Math.PI / 2.6 - 0.12, false);
+    void this.controls.rotateTo(HOME_AZIMUTH + 0.95, HOME_POLAR - 0.12, false);
     void this.controls.dollyTo(distance * 1.6, false);
     const token = ++this.settleToken;
     this.controls.smoothTime = 0.95;
     void Promise.all([
-      this.controls.rotateTo(-Math.PI / 5, Math.PI / 2.6, true),
+      this.controls.rotateTo(HOME_AZIMUTH, HOME_POLAR, true),
       this.controls.dollyTo(distance, true),
     ]).then(() => {
       if (token === this.settleToken) this.controls.smoothTime = 0.35;
@@ -470,34 +493,43 @@ export class NayaViewer {
     // Ekran döndüğünde kadraj eski boşluklarla kurulmuş olabilir; yenileri
     // hemen ardından geldiyse kadraj bir kez daha kurulur.
     if (performance.now() - this.refitAt < 1000) this.refit();
+    // Android'de bölme sürüklenince tuval aynı kalır, değişen yalnız taşma
+    // payı; uygulama onu hareket durunca gönderir.
+    else this.scheduleSettle();
   }
 
   /**
-   * fitToBox'ın payları dünya biriminde; kenarlardaki düğmelerin piksel
-   * payları modelin boyuna oranlanır. Böylece dar telefon ekranında ayrılmış
-   * parçalar başlığın ve sağdaki düğmelerin altına girmez.
+   * fitToBox'ın payları dünya biriminde. Model, tuvalin uygulama düğmeleri
+   * ve başlığı dışında kalan serbest alanına sığacak ve ortalanacak
+   * şekilde hesaplanır: önce modelin piksel ölçeği bulunur (genişlik ya da
+   * yükseklik, hangisi darsa), sonra paylar kutunun en-boy oranı tuvalinkine
+   * eşit olacak şekilde dağıtılır. Böylece fitToBox hangi kenara göre
+   * sığdırırsa sığdırsın aynı sonuç çıkar. Eski hesap yalnız yüksekliğe
+   * göre sığdırmada doğruydu; geniş modellerde ya da Android'in uzun
+   * tuvalinde model başlığın altına giriyordu.
    * fitToBox kamerayı en yakın eksene çevirdiği için genişlik o eksenden alınır.
    */
   private paddingFor(box: THREE.Box3) {
-    const margin = 0.1;
     const { clientWidth: w, clientHeight: h } = this.renderer.domElement;
     const size = box.getSize(new THREE.Vector3());
     const sideView = Math.round(this.controls.azimuthAngle / (Math.PI / 2)) % 2 !== 0;
-    const width = sideView ? size.z : size.x;
-    const { top, right, bottom, left } = this.insets;
-    const freeH = h - top - bottom;
+    const width = Math.max(sideView ? size.z : size.x, 1e-6);
+    const height = Math.max(size.y, 1e-6);
+    const { top, right, bottom, left } = this.freeArea();
     const freeW = w - left - right;
-    // Eşik görünen boya oranlı: Android'de tuval görünen alandan uzun
-    // kurulur ve taşan pay boşluklara eklenir.
-    const visibleH = h - this.overflow;
-    if (!w || !h || freeH < visibleH * 0.3 || freeW < w * 0.3) {
-      return { paddingTop: margin, paddingBottom: margin, paddingLeft: margin, paddingRight: margin };
+    const freeH = h - top - bottom;
+    if (!w || !h || freeW <= 0 || freeH <= 0) {
+      return { paddingTop: 0.15, paddingBottom: 0.15, paddingLeft: 0.15, paddingRight: 0.15 };
     }
+    // Dünya biriminin piksel karşılığı (modelin ön yüzünde).
+    const scale = Math.min((freeW * FILL) / width, (freeH * FILL) / height);
+    const spareX = (freeW / scale - width) / 2;
+    const spareY = (freeH / scale - height) / 2;
     return {
-      paddingTop: margin + (size.y * top) / freeH,
-      paddingBottom: margin + (size.y * bottom) / freeH,
-      paddingLeft: margin + (width * left) / freeW,
-      paddingRight: margin + (width * right) / freeW,
+      paddingTop: top / scale + spareY,
+      paddingBottom: bottom / scale + spareY,
+      paddingLeft: left / scale + spareX,
+      paddingRight: right / scale + spareX,
     };
   }
 
@@ -627,6 +659,7 @@ export class NayaViewer {
   async focus(id: string): Promise<void> {
     const part = this.find(id);
     if (!part || !this.model) return;
+    this.atHome = false;
     this.select(id);
     // Kamera uçuşu: önce parçanın bulunduğu tarafa döner, sonra parçaya
     // yaklaşır. Ortadaki parçalarda (kadro, sele) açı korunur.
@@ -655,6 +688,7 @@ export class NayaViewer {
   async nudge(id: string): Promise<void> {
     const part = this.parts.find((p) => p.id === id);
     if (!part) return;
+    this.atHome = false;
     const box = new THREE.Box3().setFromObject(part.node);
     const size = box.getSize(new THREE.Vector3());
     const center = box.getCenter(new THREE.Vector3());
@@ -772,7 +806,11 @@ export class NayaViewer {
     // oranına göre kalmasın.
     if (this.refitPending) {
       this.refitPending = false;
+      this.settlePending = false;
       this.refit();
+    } else if (this.settlePending) {
+      this.settlePending = false;
+      if (this.atHome && !this.isolated && this.explodeTarget === 0) void this.frameModel(true);
     }
     intro.done();
   }
@@ -850,6 +888,8 @@ export class NayaViewer {
       const half = Math.atan(Math.tan(THREE.MathUtils.degToRad(BASE_FOV / 2)) * (h / this.baseHeight));
       this.camera.fov = THREE.MathUtils.clamp(THREE.MathUtils.radToDeg(half * 2), 12, 90);
       this.camera.updateProjectionMatrix();
+      // Sürüklerken model kırpılır; durunca yeni boya sığdırılır.
+      this.scheduleSettle();
     }
     // Yeni boyda hemen bir kare: tarayıcı gerilmiş eski kareyi göstermesin.
     // Döngü bu karede bir daha çizmesin.
@@ -864,6 +904,12 @@ export class NayaViewer {
     if (!this.model) return;
     if (this.intro) {
       this.refitPending = true;
+      return;
+    }
+    // Başlangıç kadrajındaysa açı korunur; fitToBox kamerayı en yakın
+    // eksene çevirir (F-16 açılıştan sonra önden görünüyordu).
+    if (this.atHome && !this.isolated && this.explodeTarget === 0) {
+      void this.frameModel(false);
       return;
     }
     const box = this.isolated
@@ -1008,17 +1054,128 @@ export class NayaViewer {
     this.sun.shadow.normalBias = texel * 1.5;
   }
 
+  /**
+   * Başlangıç kadrajı: bütün model, hafif yukarıdan, önden üç çeyrek açı.
+   * Uygulamanın başlığı ve düğmeleri boşluk olarak hesaba katılır; model
+   * görünen alanın serbest kısmına ortalanır (Android'de tuval görünen
+   * alandan uzun, taşan pay da boşluklarda).
+   */
   private async frameModel(animate: boolean): Promise<void> {
     if (!this.model) return;
-    const box = new THREE.Box3().setFromObject(this.model);
-    await this.controls.fitToBox(box, animate, {
-      paddingTop: 0.15,
-      paddingBottom: 0.15,
-      paddingLeft: 0.15,
-      paddingRight: 0.15,
-    });
-    // Hafif yukarıdan, önden üç çeyrek açı.
-    await this.controls.rotateTo(-Math.PI / 5, Math.PI / 2.6, animate);
+    await this.frameHome(animate);
+  }
+
+  /**
+   * Kamerayı başlangıç açısına koyar ve [box]'ı serbest alana sığdırıp
+   * ortalar. fitToBox kamerayı en yakın eksene çevirip ona göre sığdırdığı
+   * için kullanılmıyor: üç çeyrek açıda, hele yukarıdan bakınca, uzun
+   * modellerin (uçak, tank) izdüşümü eksen görünümündekinden yüksek oluyor
+   * ve kuyruk başlığın altına giriyordu. Burada kutunun köşeleri o açıdan
+   * gerçekten izdüşürülür.
+   */
+  private frameHome(animate: boolean): Promise<void> {
+    this.atHome = true;
+    const { clientWidth: w, clientHeight: h } = this.renderer.domElement;
+    const { top, right, bottom, left } = this.freeArea();
+    const freeW = w - left - right;
+    const freeH = h - top - bottom;
+    if (!this.model || !w || !h || freeW <= 0 || freeH <= 0) return Promise.resolve();
+    const box = new THREE.Box3().setFromPoints(this.outline);
+    if (box.isEmpty()) box.setFromObject(this.model);
+    const center = box.getCenter(new THREE.Vector3());
+    const size = box.getSize(new THREE.Vector3());
+    if (size.lengthSq() === 0) return Promise.resolve();
+
+    // Hedeften kameraya yön (camera-controls'un küresel açılarıyla).
+    const dir = new THREE.Vector3().setFromSphericalCoords(1, HOME_POLAR, HOME_AZIMUTH);
+    const forward = dir.clone().negate();
+    const rightAxis = new THREE.Vector3().crossVectors(forward, this.camera.up).normalize();
+    const upAxis = new THREE.Vector3().crossVectors(rightAxis, forward);
+    const corners = this.outline.map((p) => p.clone().sub(center));
+    if (corners.length === 0) {
+      for (const x of [box.min.x, box.max.x])
+        for (const y of [box.min.y, box.max.y])
+          for (const z of [box.min.z, box.max.z]) corners.push(new THREE.Vector3(x, y, z).sub(center));
+    }
+
+    const tanV = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
+    const tanH = tanV * (w / h);
+    // [distance]'ta köşelerin piksel cinsinden kapladığı dikdörtgen.
+    const extent = (distance: number) => {
+      let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+      for (const c of corners) {
+        const depth = distance - c.dot(dir);
+        const x = (c.dot(rightAxis) / (depth * tanH)) * (w / 2);
+        const y = (c.dot(upAxis) / (depth * tanV)) * (h / 2);
+        minX = Math.min(minX, x);
+        maxX = Math.max(maxX, x);
+        minY = Math.min(minY, y);
+        maxY = Math.max(maxY, y);
+      }
+      return { minX, maxX, minY, maxY };
+    };
+    const fits = (distance: number) => {
+      const e = extent(distance);
+      return e.maxX - e.minX <= freeW * FILL && e.maxY - e.minY <= freeH * FILL;
+    };
+    // Kutunun içinde kalmamak için en az bu kadar uzak; sığana dek ikiye böl.
+    const radius = size.length() / 2;
+    let near = radius * 1.05;
+    let far = near;
+    while (!fits(far) && far < radius * 1e4) far *= 2;
+    for (let i = 0; i < 40; i++) {
+      const mid = (near + far) / 2;
+      if (fits(mid)) far = mid;
+      else near = mid;
+    }
+    const distance = far;
+
+    // Modelin izdüşümünün ortası serbest alanın ortasına gelsin: hedef,
+    // kamera düzleminde aradaki fark kadar kaydırılır.
+    const e = extent(distance);
+    const shiftX = (e.maxX + e.minX) / 2 - (left - right) / 2;
+    const shiftY = (e.maxY + e.minY) / 2 - (bottom - top) / 2;
+    const unit = (2 * distance * tanV) / h;
+    const target = center
+      .clone()
+      .addScaledVector(rightAxis, shiftX * unit)
+      .addScaledVector(upAxis, shiftY * unit);
+    const position = target.clone().addScaledVector(dir, distance);
+    return this.controls.setLookAt(position.x, position.y, position.z, target.x, target.y, target.z, animate);
+  }
+
+  /**
+   * Tuvalde uygulamanın başlığı ve düğmeleri dışında kalan alanın kenar
+   * payları (CSS px). Android'de tuval görünen alandan uzun kurulur ve taşan
+   * pay üst ve alt boşluklara eklenir. Serbest alan çok darsa düğmeler yok
+   * sayılır, yalnız görünen alan kullanılır.
+   */
+  private freeArea() {
+    const { clientWidth: w, clientHeight: h } = this.renderer.domElement;
+    const { top, right, bottom, left } = this.insets;
+    const visibleH = h - this.overflow;
+    if (h - top - bottom < visibleH * 0.3 || w - left - right < w * 0.3) {
+      return { top: this.overflow / 2, bottom: this.overflow / 2, left: 0, right: 0 };
+    }
+    return { top, right, bottom, left };
+  }
+
+  /**
+   * Görünen alan değişti (bölme sürüklendi, boşluklar değişti). Hareket
+   * durunca, kamera hâlâ başlangıç kadrajındaysa model yeni alana sığdırılır.
+   */
+  private scheduleSettle(): void {
+    window.clearTimeout(this.settleTimer);
+    this.settleTimer = window.setTimeout(() => {
+      if (this.intro) {
+        // Uygulama boşlukları çoğu zaman açılış sürerken gönderir.
+        this.settlePending = true;
+        return;
+      }
+      if (!this.atHome || !this.model || this.scanning) return;
+      if (this.isolated || this.explodeTarget > 0) return;
+      void this.frameModel(true);
+    }, SETTLE_MS);
   }
 
   /**
@@ -1196,4 +1353,50 @@ function isInside(object: THREE.Object3D, ancestor: THREE.Object3D): boolean {
     if (o === ancestor) return true;
   }
   return false;
+}
+
+/**
+ * Modelin yüzeyinden yaklaşık [limit] nokta (dünya koordinatında). Her ağdan
+ * adımla seçilir; uç noktalar (kanat ucu, kuyruk, namlu) kaçmasın diye her
+ * ağın altı eksendeki en uç köşesi de eklenir. Kutunun köşeleri eklenmez:
+ * gövde gibi büyük bir ağın kutusu bütün uçağı kaplıyor.
+ */
+function sampleOutline(model: THREE.Object3D, limit = 6000): THREE.Vector3[] {
+  model.updateWorldMatrix(true, true);
+  const meshes: THREE.Mesh[] = [];
+  let total = 0;
+  model.traverse((o) => {
+    const mesh = o as THREE.Mesh;
+    const position = mesh.isMesh ? mesh.geometry?.getAttribute("position") : undefined;
+    if (!position) return;
+    meshes.push(mesh);
+    total += position.count;
+  });
+  const step = Math.max(1, Math.ceil(total / limit));
+  const points: THREE.Vector3[] = [];
+  const v = new THREE.Vector3();
+  for (const mesh of meshes) {
+    const position = mesh.geometry.getAttribute("position");
+    const lo = [Infinity, Infinity, Infinity];
+    const hi = [-Infinity, -Infinity, -Infinity];
+    const loAt: THREE.Vector3[] = [];
+    const hiAt: THREE.Vector3[] = [];
+    for (let i = 0; i < position.count; i++) {
+      v.fromBufferAttribute(position, i).applyMatrix4(mesh.matrixWorld);
+      if (i % step === 0) points.push(v.clone());
+      for (let axis = 0; axis < 3; axis++) {
+        const value = v.getComponent(axis);
+        if (value < lo[axis]) {
+          lo[axis] = value;
+          loAt[axis] = v.clone();
+        }
+        if (value > hi[axis]) {
+          hi[axis] = value;
+          hiAt[axis] = v.clone();
+        }
+      }
+    }
+    points.push(...loAt.filter(Boolean), ...hiAt.filter(Boolean));
+  }
+  return points;
 }
