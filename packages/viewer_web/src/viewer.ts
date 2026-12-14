@@ -252,7 +252,8 @@ export class NayaViewer {
   /** [grab] tekerlekten alındı; tekerlek durunca bırakılır. */
   private wheelGrab = false;
   private wheelTimer = 0;
-  /** Basılı parmağın ya da farenin bastığı yerden en çok uzaklaştığı (px). */
+  /** Süren dokunuşta (bir ya da birkaç parmak) herhangi bir parmağın
+   * bastığı yerden en çok uzaklaştığı (px). */
   private pointerTravel = 0;
   /** Görünen alan değişip durunca kadrajı yeniden kuran zamanlayıcı. */
   private settleTimer = 0;
@@ -337,37 +338,36 @@ export class NayaViewer {
     // ölçülmüyor: sürüklemenin açısı tuvalin boyuna bağlı, küçük tuvalde
     // birkaç piksel bile büyük açı ediyor.
     this.controls.addEventListener("controlstart", () => {
+      // Sürükleme tekerleğin bıraktığı konumu devralır; tekerleğin
+      // zamanlayıcısı sürüklemenin ortasında onu silmesin.
+      window.clearTimeout(this.wheelTimer);
+      this.wheelGrab = false;
       this.grab = this.cameraPose();
     });
     this.controls.addEventListener("control", () => {
-      if (!this.atHome || !this.grab) return;
-      if (this.pointerTravel > TAP_SLOP || movedFrom(this.grab, this.cameraPose())) this.atHome = false;
+      if (!this.atHome) return;
+      if (this.pointerTravel > TAP_SLOP || (this.grab && movedFrom(this.grab, this.cameraPose()))) {
+        this.atHome = false;
+      }
     });
-    let pressed: { x: number; y: number } | null = null;
-    canvas.addEventListener("pointerdown", (e) => {
-      pressed = { x: e.clientX, y: e.clientY };
-      this.pointerTravel = 0;
-    });
-    canvas.addEventListener("pointermove", (e) => {
-      if (!pressed) return;
-      this.pointerTravel = Math.max(this.pointerTravel, Math.hypot(e.clientX - pressed.x, e.clientY - pressed.y));
-    });
-    canvas.addEventListener("pointerup", () => (pressed = null));
-    canvas.addEventListener("pointercancel", () => (pressed = null));
     this.controls.addEventListener("controlend", () => {
-      this.grab = null;
+      if (!this.wheelGrab) this.grab = null;
     });
+    this.trackPointers(canvas);
     // Tekerlek controlstart göndermeden control gönderir, yakınlaşma
     // sınırındayken kamera kıpırdamasa da. Başlangıç konumu camera-controls'un
-    // kendi dinleyicisinden önce (yakalama evresinde) alınır; tekerlek bir
-    // süre durunca bırakılır.
-    canvas.addEventListener(
+    // tuvaldeki dinleyicisinden önce alınır: pencerenin yakalama evresi
+    // tuvalin bütün dinleyicilerinden önce çalışır. Tekerlek bir süre durunca
+    // bırakılır.
+    window.addEventListener(
       "wheel",
-      () => {
+      (e) => {
+        if (e.target !== canvas) return;
         if (!this.grab) {
           this.grab = this.cameraPose();
           this.wheelGrab = true;
         }
+        if (!this.wheelGrab) return;
         window.clearTimeout(this.wheelTimer);
         this.wheelTimer = window.setTimeout(() => {
           if (this.wheelGrab) this.grab = null;
@@ -1281,6 +1281,37 @@ export class NayaViewer {
     if (key === this.lastState && !force) return;
     this.lastState = key;
     this.options.onStateChange?.(state);
+  }
+
+  /**
+   * Tuvalde başlayan dokunuşun parmaklarını izler, [pointerTravel]'ı
+   * günceller. Hareket ve bırakma camera-controls gibi belgede dinlenir:
+   * parmak tuvalden çıksa da yol sayılır, bırakma kaçmaz. Yol yeni bir
+   * dokunuşta sıfırlanır; ikinci parmak inince değil.
+   */
+  private trackPointers(canvas: HTMLCanvasElement): void {
+    const pressed = new Map<number, { x: number; y: number }>();
+    const doc = canvas.ownerDocument;
+    canvas.addEventListener("pointerdown", (e) => {
+      if (pressed.size === 0) this.pointerTravel = 0;
+      pressed.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    });
+    doc.addEventListener(
+      "pointermove",
+      (e) => {
+        const from = pressed.get(e.pointerId);
+        if (!from) return;
+        this.pointerTravel = Math.max(this.pointerTravel, Math.hypot(e.clientX - from.x, e.clientY - from.y));
+      },
+      { capture: true },
+    );
+    // Son parmak kalkınca yol sıfırlanır: sonradan gelen tekerlek ya da
+    // kodun kurduğu kadraj eski sürüklemenin yolunu görmesin.
+    const release = (e: PointerEvent) => {
+      if (pressed.delete(e.pointerId) && pressed.size === 0) this.pointerTravel = 0;
+    };
+    doc.addEventListener("pointerup", release, { capture: true });
+    doc.addEventListener("pointercancel", release, { capture: true });
   }
 
   /** Sürükleme değil, kısa bir dokunuşsa parça seçilir. */
