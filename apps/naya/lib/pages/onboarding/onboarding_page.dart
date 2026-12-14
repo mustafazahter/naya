@@ -639,75 +639,66 @@ class _Controls extends StatelessWidget {
       ),
     );
 
-    final Widget actions;
-    if (isLast) {
-      // Ana eylem geri düğmesiyle aynı satırda; içe aktarma altında, ana
-      // eylemle aynı hizada ve aynı genişlikte.
-      const backWidth = 44.0 + NayaSpace.md;
-      actions = Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              _BackButton(onPressed: onBack),
-              const SizedBox(width: NayaSpace.md),
-              Expanded(
-                child: PrimaryButton(
-                  label: 'Hazır şablonla başla',
-                  icon: Icons.arrow_forward,
-                  onPressed: () => onFinish(OnboardingExit.template),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: NayaSpace.md),
-          Padding(
-            padding: const EdgeInsets.only(left: backWidth),
-            child: OutlinedButton.icon(
-              onPressed: () => onFinish(OnboardingExit.import),
-              icon: const Icon(Icons.unarchive_outlined, size: 18),
-              label: const Text('S1000D zip\'ini içe aktar'),
-              style: OutlinedButton.styleFrom(
-                foregroundColor: c.text,
-                minimumSize: const Size.fromHeight(52),
-                side: BorderSide(color: c.lineStrong),
-                textStyle: context.text.body.copyWith(
-                  fontWeight: FontWeight.w600,
-                ),
-                shape: const RoundedRectangleBorder(
-                  borderRadius: BorderRadius.all(NayaRadius.md),
-                ),
-              ),
+    // Her adımda tek satır: solda geri, sağda eylem. Son adımda içe
+    // aktarma ana eylemin yanında yalın bir bağlantı.
+    final actions = Row(
+      children: [
+        AnimatedOpacity(
+          opacity: index == 0 ? 0 : 1,
+          duration: NayaMotion.fast,
+          child: IgnorePointer(
+            ignoring: index == 0,
+            child: ExcludeSemantics(
+              excluding: index == 0,
+              child: _BackButton(onPressed: onBack),
             ),
           ),
-        ],
-      );
-    } else {
-      actions = Row(
-        children: [
-          AnimatedOpacity(
-            opacity: index == 0 ? 0 : 1,
-            duration: NayaMotion.fast,
-            child: IgnorePointer(
-              ignoring: index == 0,
-              child: ExcludeSemantics(
-                excluding: index == 0,
-                child: _BackButton(onPressed: onBack),
-              ),
-            ),
+        ),
+        // Boşluğun tamamı bağlantıya: `Spacer` ile paylaşınca dar ekranda
+        // yazı kesiliyordu.
+        Expanded(
+          child: Align(
+            alignment: Alignment.centerRight,
+            child: isLast
+                ? TextButton(
+                    onPressed: () => onFinish(OnboardingExit.import),
+                    style: TextButton.styleFrom(
+                      foregroundColor: c.text,
+                      minimumSize: const Size(0, 48),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: NayaSpace.md,
+                      ),
+                      textStyle: context.text.body.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
+                      shape: const RoundedRectangleBorder(
+                        borderRadius: BorderRadius.all(NayaRadius.md),
+                      ),
+                    ),
+                    child: Semantics(
+                      label: 'S1000D zip dosyasını içe aktar',
+                      excludeSemantics: true,
+                      child: const Text(
+                        'Zip içe aktar',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  )
+                : null,
           ),
-          const Spacer(),
-          SizedBox(
-            width: 196,
-            child: PrimaryButton(
-              label: index == 0 ? 'Nasıl çalışır' : 'İleri',
-              icon: Icons.arrow_forward,
-              onPressed: onNext,
-            ),
-          ),
-        ],
-      );
-    }
+        ),
+        if (isLast) const SizedBox(width: NayaSpace.xs),
+        _ActionButton(
+          label: switch (index) {
+            0 => 'Nasıl çalışır',
+            _ when isLast => 'Şablonla başla',
+            _ => 'İleri',
+          },
+          onPressed: isLast ? () => onFinish(OnboardingExit.template) : onNext,
+        ),
+      ],
+    );
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -716,6 +707,40 @@ class _Controls extends StatelessWidget {
         const SizedBox(height: NayaSpace.lg),
         actions,
       ],
+    );
+  }
+}
+
+/// Dar, dolu ana eylem: yazısı kadar geniş, ok sağda.
+class _ActionButton extends StatelessWidget {
+  const _ActionButton({required this.label, required this.onPressed});
+
+  final String label;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    return FilledButton(
+      onPressed: onPressed,
+      style: FilledButton.styleFrom(
+        backgroundColor: c.accent,
+        foregroundColor: c.onAccent,
+        minimumSize: const Size(0, 48),
+        padding: const EdgeInsets.symmetric(horizontal: NayaSpace.lg + 2),
+        textStyle: context.text.body.copyWith(fontWeight: FontWeight.w600),
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.all(NayaRadius.md),
+        ),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(label),
+          const SizedBox(width: NayaSpace.sm),
+          const Icon(Icons.arrow_forward, size: 18),
+        ],
+      ),
     );
   }
 }

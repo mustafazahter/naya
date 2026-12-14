@@ -89,7 +89,7 @@ void main() {
     await _tap(tester, 'İleri');
 
     expect(await store.read('naya.intro'), isNull);
-    await _tap(tester, 'Hazır şablonla başla');
+    await _tap(tester, 'Şablonla başla');
     expect(_path(tester), AppRoutes.library);
     expect(await store.read('naya.intro'), 'seen');
   });
@@ -129,7 +129,7 @@ void main() {
       await _step(tester);
     }
     expect(find.text(_lastStep), findsOneWidget);
-    await _tap(tester, 'S1000D zip\'ini içe aktar');
+    await _tap(tester, 'Zip içe aktar');
     expect(find.text(_lastStep), findsNothing);
     expect(_path(tester), AppRoutes.import);
   });
