@@ -8,10 +8,12 @@ import '../pages/history/history_page.dart';
 import '../pages/import/import_page.dart';
 import '../pages/library/library_page.dart';
 import '../pages/not_found/not_found_page.dart';
+import '../pages/onboarding/onboarding_page.dart';
 import '../pages/part/part_page.dart';
 import '../pages/settings/settings_page.dart';
 import '../pages/sign_in/sign_in_page.dart';
 import '../pages/workspace/workspace_page.dart';
+import '../shared/preferences/onboarding_preference.dart';
 import '../shared/ui/routes.dart';
 
 /// Sayfalar birbirini bilmez; adresler ve geçişler yalnız burada.
@@ -20,6 +22,7 @@ abstract final class AppRoutes {
   static const signIn = '/giris';
   static const settings = '/ayarlar';
   static const import = '/ice-aktar';
+  static const intro = '/tanitim';
 
   /// Sorgu parametreleri çalışma alanında ne açılacağını söyler:
   /// `teshis` (geçmiş teşhis), `sohbet` (kayıtlı sohbet), `sor` (parça).
@@ -66,6 +69,21 @@ GoRouter buildRouter({String initialLocation = AppRoutes.library}) {
         // İç içe tanımlı: adresten doğrudan açılsa da geri düğmesi
         // kütüphaneye döner.
         routes: [
+          // Kütüphanenin üstünde açılır: atlanınca altındaki kütüphaneye
+          // dönülür.
+          GoRoute(
+            path: 'tanitim',
+            pageBuilder: (context, state) => _page(
+              state,
+              OnboardingPage(
+                onDone: (exit) => switch (exit) {
+                  OnboardingExit.skip => _back(context),
+                  OnboardingExit.template => context.go(AppRoutes.library),
+                  OnboardingExit.import => context.go(AppRoutes.import),
+                },
+              ),
+            ),
+          ),
           GoRoute(
             path: 'ice-aktar',
             pageBuilder: (context, state) => _page(
@@ -86,7 +104,10 @@ GoRouter buildRouter({String initialLocation = AppRoutes.library}) {
             path: 'ayarlar',
             pageBuilder: (context, state) => _page(
               state,
-              SettingsPage(onSignIn: () => context.push(AppRoutes.signIn)),
+              SettingsPage(
+                onSignIn: () => context.push(AppRoutes.signIn),
+                onShowIntro: () => context.push(AppRoutes.intro),
+              ),
             ),
           ),
           GoRoute(
@@ -165,7 +186,13 @@ GoRouter buildRouter({String initialLocation = AppRoutes.library}) {
 }
 
 final routerProvider = Provider<GoRouter>((ref) {
-  final router = buildRouter();
+  // İlk açılışta tanıtım. Yalnız kök adreste: paylaşılan bir bağlantıyla
+  // gelen (`/urun/<id>`) doğrudan oraya gider; tarayıcının adresi
+  // `initialLocation`'dan önce gelir.
+  final seen = ref.read(onboardingPreferenceProvider);
+  final router = buildRouter(
+    initialLocation: seen ? AppRoutes.library : AppRoutes.intro,
+  );
   ref.onDispose(router.dispose);
   return router;
 });
