@@ -215,4 +215,53 @@ void main() {
     await tester.tap(find.text('3. Highlights'));
     expect(opened, [codes[2]]);
   });
+
+  testWidgets('aynı DM listede iki kez geçse de çizilir', (tester) async {
+    tester.view.physicalSize = const Size(900, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final pm = PublicationModule.parse('''
+<pm>
+  <identAndStatusSection><pmAddress>
+    <pmIdent><pmCode modelIdentCode="X" pmIssuer="00000" pmNumber="00001" pmVolume="00"/></pmIdent>
+    <pmAddressItems><pmTitle>Kitap</pmTitle></pmAddressItems>
+  </pmAddress></identAndStatusSection>
+  <content><pmEntry><pmEntryTitle>Bölüm</pmEntryTitle>${_ref('00')}${_ref('00')}</pmEntry></content>
+</pm>''');
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          productContentProvider.overrideWith(
+            (ref, id) => ProductContent(
+              productId: 'p',
+              parts: PartsFile(const []),
+              entryNames: ['csdb/${_dm1}_001-00_EN-CA.XML'],
+            ),
+          ),
+          publicationProvider.overrideWith((ref, id) => pm),
+          dataModuleProvider.overrideWith(
+            (ref, key) => Future<DmDocument>.error(StateError('yok')),
+          ),
+        ],
+        child: MaterialApp(
+          theme: buildTheme(Brightness.dark),
+          home: Scaffold(
+            body: BookPanel(
+              productId: 'p',
+              title: 'Araç',
+              onOpenModule: (_) {},
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    // İki başvuru aynı adla tek grupta.
+    await tester.tap(find.text('Sistem 00'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.text('1. Sistem 00'), findsOneWidget);
+    expect(find.text('2. Sistem 00'), findsOneWidget);
+  });
 }

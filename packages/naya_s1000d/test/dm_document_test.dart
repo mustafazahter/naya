@@ -435,6 +435,36 @@ void main() {
     expect(_flatten(doc), contains('araç kapalı.'));
   });
 
+  test('sarmalayıcıdaki adım önceki kardeşin numarasını sürdürür', () {
+    final doc = _parse('''
+<procedure><mainProcedure>
+  <proceduralStep><para>Bir.</para></proceduralStep>
+  <projeGrubu><proceduralStep><para>İki.</para></proceduralStep></projeGrubu>
+  <proceduralStep><para>Üç.</para></proceduralStep>
+</mainProcedure></procedure>''');
+    expect(doc.blocks.whereType<DmStep>().map((s) => s.number), [
+      '1',
+      '2',
+      '3',
+    ]);
+  });
+
+  test('satır içi parçalı karar metni tek paragraf; kararın notu okunur', () {
+    final doc = _parse('''
+<brDoc><brPara>
+  <brDecisionPointContent><title>Nokta</title></brDecisionPointContent>
+  <brDecision>
+    <note><notePara>Karar geçici.</notePara></note>
+    <brDecisionText><emphasis>CO</emphasis><subScript>2</subScript></brDecisionText>
+  </brDecision>
+</brPara></brDoc>''');
+    final rule = doc.blocks.single as DmSection;
+    final made = rule.blocks.whereType<DmDefinitionList>().single.items.single;
+    expect(made.term.text, 'Karar');
+    expect(made.blocks.whereType<DmAdmonition>(), hasLength(1));
+    expect(made.blocks.whereType<DmParagraph>(), hasLength(1));
+  });
+
   test('tanınmayan sarmalayıcıdaki adımlar üst numarayı sürdürür', () {
     final doc = _parse('''
 <procedure><mainProcedure>

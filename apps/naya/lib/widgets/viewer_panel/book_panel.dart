@@ -299,10 +299,10 @@ class _ModuleList extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final groups = <String, List<_ModuleRef>>{};
     final order = <Object>[];
-    for (final row in rows) {
+    for (final (i, row) in rows.indexed) {
       final name = _moduleName(ref, content, row);
       if (name == null) {
-        order.add(row);
+        order.add((index: i, row: row));
         continue;
       }
       final key = turkishLowerCase(name.trim());
@@ -327,15 +327,16 @@ class _ModuleList extends ConsumerWidget {
               content: content,
               onOpenModule: onOpenModule,
             ),
+            // Aynı DM listede iki kez geçebilir; anahtar adla tekil.
             final String key => _ModuleRow(
-              key: ValueKey(groups[key]!.single.code),
+              key: ValueKey('satır:$key'),
               code: groups[key]!.single.code,
               title: groups[key]!.single.title,
               content: content,
               onOpenModule: onOpenModule,
             ),
-            final _ModuleRef row => _ModuleRow(
-              key: ValueKey(row.code),
+            (index: final int i, row: final _ModuleRef row) => _ModuleRow(
+              key: ValueKey('yükleniyor:$i'),
               code: row.code,
               title: row.title,
               content: content,
@@ -474,7 +475,7 @@ class _ModuleGroupState extends ConsumerState<_ModuleGroup> {
                         Divider(height: 1, thickness: 1, color: c.line),
                         for (final (i, row) in widget.rows.indexed)
                           _GroupItem(
-                            key: ValueKey(row.code),
+                            key: ValueKey('$i:${row.code}'),
                             label: _label(i, row),
                             code: row.code,
                             available: widget.content.dmPath(row.code) != null,

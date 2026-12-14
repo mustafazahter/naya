@@ -495,15 +495,25 @@ class DmCatalog extends DmBlock {
 /// Bir elemanın çocuklarını sırayla bloklara çevirir. Tanımadığı ama metni
 /// olan elemanlar paragraf olur; okuyucuda hiçbir metin kaybolmaz.
 class _Blocks {
-  List<DmBlock> read(XmlElement parent, {String numberPrefix = ''}) =>
-      readElements(parent.childElements, numberPrefix: numberPrefix);
+  List<DmBlock> read(
+    XmlElement parent, {
+    String numberPrefix = '',
+    _StepCounter? steps,
+  }) => readElements(
+    parent.childElements,
+    numberPrefix: numberPrefix,
+    steps: steps,
+  );
 
+  /// [steps] verilirse adım numarası onunla sürer: tanınmayan bir
+  /// sarmalayıcının içindeki adımlar kardeşlerinin numarasını devam ettirir.
   List<DmBlock> readElements(
     Iterable<XmlElement> elements, {
     String numberPrefix = '',
+    _StepCounter? steps,
   }) {
     final blocks = <DmBlock>[];
-    var step = 0;
+    final counter = steps ?? _StepCounter();
     for (final e in elements) {
       switch (e.name.local) {
         case 'title' || 'refs' || 'reqCondGroup':
@@ -542,8 +552,7 @@ class _Blocks {
         case 'brRelatedTo' || 'brAudit':
           break;
         case 'proceduralStep':
-          step++;
-          final number = '$numberPrefix$step';
+          final number = '$numberPrefix${++counter.value}';
           final title = optionalText(e.getElement('title'));
           blocks.add(
             DmStep(
@@ -553,7 +562,9 @@ class _Blocks {
             ),
           );
         default:
-          blocks.addAll(_unknown(e, numberPrefix: numberPrefix));
+          blocks.addAll(
+            _unknown(e, numberPrefix: numberPrefix, steps: counter),
+          );
       }
     }
     return blocks;
@@ -563,7 +574,11 @@ class _Blocks {
   /// (ve kendi düz metni yoksa) o yapı korunur; yoksa bütün metni tek
   /// paragraf olur. Eskiden her şey düzleşiyor, bölümler tek bir metin
   /// yığınına dönüşüyordu.
-  List<DmBlock> _unknown(XmlElement e, {String numberPrefix = ''}) {
+  List<DmBlock> _unknown(
+    XmlElement e, {
+    String numberPrefix = '',
+    _StepCounter? steps,
+  }) {
     // Koşul grubu (reqCondGroup) okuyucuda atlanıyor; içinde olduğu
     // eleman eskisi gibi düz metin olarak okunur, koşullar kaybolmaz.
     final structured =
@@ -575,7 +590,7 @@ class _Blocks {
       return text.text.isEmpty ? const [] : [DmParagraph(text)];
     }
     final title = optionalText(e.getElement('title'));
-    final inner = read(e, numberPrefix: numberPrefix);
+    final inner = read(e, numberPrefix: numberPrefix, steps: steps);
     if (title == null || title.isEmpty) return inner;
     return [DmSection(title, inner)];
   }
@@ -623,6 +638,12 @@ class _Blocks {
     }
     if (decision != null) {
       final made = <DmBlock>[
+        // Kararın notu ve başka bir karara başvurusu.
+        ...readElements(
+          decision.childElements.where(
+            (e) => const {'note', 'brDecisionRef'}.contains(e.name.local),
+          ),
+        ),
         if (decision.getElement('brDecisionText') case final t?) ..._textual(t),
         ..._values(
           decision.getElement('brDecisionValueGroup'),
@@ -659,15 +680,20 @@ class _Blocks {
     return [DmSection(title, blocks)];
   }
 
-  /// Metin alanı (açıklama, karar metni): içinde paragraf varsa onlar,
-  /// paragrafsız düz metin varsa o metin tek paragraf. Başlığı atlanır.
+  /// Metin alanı (açıklama, karar metni). Paragraf, liste gibi blokları
+  /// varsa ve kendi düz metni yoksa bloklar okunur. Yalnız satır içi
+  /// parçalar (vurgu, alt simge, başvuru) ya da düz metin varsa paragraf
+  /// gibi okunur: satır içi parçalar tek paragrafta kalır, listeler ve
+  /// tablolar ayrı blok olur.
   List<DmBlock> _textual(XmlElement e) {
     final own = e.children.any(
       (n) => n is XmlText && n.value.trim().isNotEmpty,
     );
-    if (!own) return read(e);
-    final text = DmDocument._text(e);
-    return text.text.isEmpty ? const [] : [DmParagraph(text)];
+    final blocky = e.childElements.any(
+      (k) => k.name.local != 'title' && _structural.contains(k.name.local),
+    );
+    if (blocky && !own) return read(e);
+    return _para(e);
   }
 
   /// Karar noktasının seçenekleri ya da verilen karar: her değerin
@@ -811,4 +837,9 @@ class _Blocks {
     ].where((t) => t.isNotEmpty).toList();
     return DmAdmonition(kind, paras.isEmpty ? [textOf(e)] : paras);
   }
+}
+
+/// Adım numarası sayacı; tanınmayan sarmalayıcıyla paylaşılır.
+class _StepCounter {
+  int value = 0;
 }
