@@ -321,6 +321,9 @@ export class NayaViewer {
     this.controls.maxPolarAngle = Math.PI / 2 - 0.04;
     // Yalnız kullanıcının hareketinde gelir, kodun kamera hareketlerinde değil.
     this.controls.addEventListener("controlstart", () => (this.atHome = false));
+    // Tekerlek ve dokunmatik yüzeyle yakınlaştırma controlstart göndermiyor;
+    // yoksa yakınlaşılan model boşluklar değişince başlangıç kadrajına dönüyordu.
+    canvas.addEventListener("wheel", () => (this.atHome = false), { passive: true });
 
     this.listenForTaps(canvas);
     this.listenForHover(canvas);
@@ -807,7 +810,10 @@ export class NayaViewer {
     if (this.refitPending) {
       this.refitPending = false;
       this.settlePending = false;
-      this.refit();
+      // Açılış kendi bittiyse kamera hâlâ son kadraja süzülüyor; başlangıç
+      // kadrajı yeni boya sıçramadan, süzülerek kurulsun.
+      if (natural && this.atHome && !this.isolated && this.explodeTarget === 0) void this.frameModel(true);
+      else this.refit();
     } else if (this.settlePending) {
       this.settlePending = false;
       if (this.atHome && !this.isolated && this.explodeTarget === 0) void this.frameModel(true);
