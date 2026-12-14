@@ -7,6 +7,7 @@ import '../../shared/ui/blueprint_backdrop.dart';
 import '../../shared/ui/components.dart';
 import '../../shared/ui/theme.dart';
 import '../../shared/ui/tokens.dart';
+import 'view_switch_button.dart';
 
 /// Çalışma alanında 3D modelin yerinde duran kitap: yayının (PM)
 /// içindekiler ve veri modülleri.
@@ -21,12 +22,16 @@ class BookPanel extends ConsumerWidget {
     required this.title,
     required this.onOpenModule,
     this.onBack,
+    this.onShowModel,
   });
 
   final String productId;
   final String title;
   final ValueChanged<String> onOpenModule;
   final VoidCallback? onBack;
+
+  /// Verilirse üstte 3B modele geçiş düğmesi çıkar.
+  final VoidCallback? onShowModel;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -63,18 +68,31 @@ class BookPanel extends ConsumerWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                if (onBack != null)
+                if (onBack != null || onShowModel != null)
                   Padding(
                     padding: const EdgeInsets.fromLTRB(
                       NayaSpace.md,
                       NayaSpace.md,
-                      NayaSpace.gutter,
+                      NayaSpace.md,
                       0,
                     ),
-                    child: RoundIconButton(
-                      icon: Icons.arrow_back,
-                      tooltip: 'Geri',
-                      onPressed: onBack,
+                    child: Row(
+                      children: [
+                        if (onBack != null)
+                          RoundIconButton(
+                            icon: Icons.arrow_back,
+                            tooltip: 'Geri',
+                            onPressed: onBack,
+                          ),
+                        const Spacer(),
+                        if (onShowModel != null)
+                          ViewSwitchButton(
+                            icon: Icons.view_in_ar_outlined,
+                            label: '3B model',
+                            tooltip: '3B modele geç',
+                            onPressed: onShowModel!,
+                          ),
+                      ],
                     ),
                   ),
                 Expanded(child: body),

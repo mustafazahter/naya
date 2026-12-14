@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_web_plugins/url_strategy.dart';
@@ -20,6 +21,17 @@ Future<void> main() async {
   }
   usePathUrlStrategy();
   WidgetsFlutterBinding.ensureInitialized();
+  // Telefonda uygulama dikey kalır; çalışma alanının model ve sohbet
+  // bölmesi yatayda sığmıyor. Tablette (kısa kenar 600 dp ve üstü) döner.
+  if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+    final view = WidgetsBinding.instance.platformDispatcher.views.first;
+    final size = view.physicalSize / view.devicePixelRatio;
+    if (size.shortestSide < 600) {
+      await SystemChrome.setPreferredOrientations([
+        DeviceOrientation.portraitUp,
+      ]);
+    }
+  }
   // Android'de saklı oturum ilk istekten önce yüklensin; yoksa kütüphane
   // misafir gibi istenir ve kullanıcının dosyaları görünmez.
   // Seçilen tema da ilk kareden önce: açılışta yanlış tema yanıp sönmesin.

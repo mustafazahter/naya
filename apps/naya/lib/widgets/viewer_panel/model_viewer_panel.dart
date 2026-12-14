@@ -1,13 +1,15 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:pointer_interceptor/pointer_interceptor.dart';
 
 import '../../shared/ui/components.dart';
 import '../../shared/ui/theme.dart';
 import '../../shared/ui/tokens.dart';
-import '../../shared/utils/turkish_text.dart';
 import 'model_frame.dart';
 import 'model_frame_controller.dart';
 import 'model_loader.dart';
+import 'part_tap_gate.dart';
+import 'view_switch_button.dart';
 import 'viewer_boot_watch.dart';
 import 'viewer_top_bar.dart';
 
@@ -25,6 +27,7 @@ class ModelViewerPanel extends StatefulWidget {
     this.controller,
     this.partLabel,
     this.onOpenDetails,
+    this.onShowGuide,
     this.subtitle = '3D · sürükle ve döndür',
   });
 
@@ -52,6 +55,10 @@ class ModelViewerPanel extends StatefulWidget {
   /// Seçili parçanın bütün ayrıntılarını açar (düğüm adıyla). Verilirse
   /// parça seçiliyken altta "Ayrıntılar" düğmesi çıkar.
   final ValueChanged<String>? onOpenDetails;
+
+  /// Verilirse üst çubukta kılavuz görünümüne geçiş düğmesi çıkar
+  /// (içe aktarılan S1000D paketi).
+  final VoidCallback? onShowGuide;
 
   /// Üst çubukta başlığın altındaki satır.
   final String subtitle;
@@ -102,15 +109,27 @@ class _ModelViewerPanelState extends State<ModelViewerPanel> {
     _watchBoot();
   }
 
+  /// İlk dokunuş seçer, aynı parçaya ikincisi ayrıntıyı açar.
+  final _taps = PartTapGate();
+
   void _onPartTap(String? id) {
     // İzole görünümde boşluğa dokunmak seçimi kaldırmasın; yoksa "bütün
     // modeli göster" düğmesi de kaybolur.
     if (id == null && _controller.isolated.value != null) return;
+    final action = _taps.tap(id);
     setState(() => _selected = id);
-    if (id != null) {
-      widget.onPartTap(id);
-    } else {
-      widget.onEmptyTap?.call();
+    switch (action) {
+      case PartTapAction.clear:
+        widget.onEmptyTap?.call();
+      case PartTapAction.open:
+        widget.onPartTap(id!);
+      case PartTapAction.select:
+        SemanticsService.sendAnnouncement(
+          View.of(context),
+          '${widget.partLabel?.call(id!) ?? id} seçildi. '
+          'Ayrıntı için tekrar dokun.',
+          Directionality.of(context),
+        );
     }
   }
 
@@ -131,7 +150,10 @@ class _ModelViewerPanelState extends State<ModelViewerPanel> {
   /// satır ve düğmeler onun gerçek durumunu göstersin.
   void _syncSelection() {
     final selected = _controller.selected.value;
-    if (selected != _selected && mounted) setState(() => _selected = selected);
+    if (selected != _selected && mounted) {
+      _taps.selectionChanged(selected);
+      setState(() => _selected = selected);
+    }
   }
 
   @override
@@ -198,6 +220,7 @@ class _ModelViewerPanelState extends State<ModelViewerPanel> {
   }
 
   void _reset() {
+    _taps.reset();
     setState(() => _selected = null);
     _controller.reset();
   }
@@ -300,6 +323,14 @@ class _ModelViewerPanelState extends State<ModelViewerPanel> {
                 title: widget.productTitle,
                 subtitle: widget.subtitle,
                 onBack: widget.onBack,
+                trailing: widget.onShowGuide == null
+                    ? null
+                    : ViewSwitchButton(
+                        icon: Icons.menu_book_outlined,
+                        label: 'Kılavuz',
+                        tooltip: 'Kılavuz görünümüne geç',
+                        onPressed: widget.onShowGuide!,
+                      ),
               ),
             ),
           ),
@@ -391,6 +422,7 @@ class _ModelViewerPanelState extends State<ModelViewerPanel> {
                     label: _selected == null
                         ? null
                         : widget.partLabel?.call(_selected!) ?? _selected!,
+                    armed: _selected != null && _selected == _taps.armed,
                     onOpenDetails:
                         _selected == null || widget.onOpenDetails == null
                         ? null
@@ -427,96 +459,124 @@ class _ShowWhen extends StatelessWidget {
   }
 }
 
-/// Sol alttaki hap: seçim yokken ipucu, seçiliyken parçanın adı ve
-/// (verildiyse) ayrıntılar bağlantısı. Değişirken genişliği yumuşakça
-/// uyar, yazı kayarak değişir.
+/// Sol alttaki etiket: teknik çizimdeki bir parça etiketi gibi ince
+/// çerçeveli, köşeleri az yuvarlak. Seçim yokken kısa bir ipucu; seçiliyken
+/// parçanın adı, ilk dokunuşta altında "tekrar dokun" ipucu ve (verildiyse)
+/// ayrıntılara giden ok.
 class _PartChip extends StatelessWidget {
-  const _PartChip({super.key, required this.label, this.onOpenDetails});
+  const _PartChip({
+    super.key,
+    required this.label,
+    this.armed = false,
+    this.onOpenDetails,
+  });
 
   final String? label;
+
+  /// Parça ilk kez dokunularak seçildi; ayrıntı ikinci dokunuşta açılır.
+  final bool armed;
   final VoidCallback? onOpenDetails;
 
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
     final selected = label != null;
-    final text = turkishUpperCase(label ?? 'Parçaya dokun');
+    final caption = !selected
+        ? null
+        : armed
+        ? 'Ayrıntı için tekrar dokun'
+        : 'Seçili parça';
     return AnimatedSize(
       duration: NayaMotion.base,
       curve: NayaMotion.standard,
-      alignment: Alignment.centerLeft,
+      alignment: Alignment.bottomLeft,
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 420),
-        child: DecoratedBox(
+        constraints: const BoxConstraints(maxWidth: 360),
+        child: AnimatedContainer(
+          duration: NayaMotion.base,
+          curve: NayaMotion.standard,
           decoration: BoxDecoration(
-            color: c.surface.withValues(alpha: 0.9),
-            borderRadius: BorderRadius.circular(999),
+            color: c.surface.withValues(alpha: 0.94),
+            borderRadius: const BorderRadius.all(NayaRadius.sm),
             border: Border.all(
-              color: selected ? c.accent.withValues(alpha: 0.5) : c.line,
+              color: armed ? c.accent.withValues(alpha: 0.7) : c.line,
+              width: 1,
             ),
-            boxShadow: [
-              BoxShadow(
-                color: c.background.withValues(alpha: 0.18),
-                blurRadius: 18,
-                offset: const Offset(0, 6),
-              ),
-            ],
           ),
-          child: Padding(
-            padding: EdgeInsets.only(
-              left: NayaSpace.md,
-              right: onOpenDetails == null ? NayaSpace.md : 4,
-              top: 4,
-              bottom: 4,
-            ),
+          child: IntrinsicHeight(
             child: Row(
               mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                AnimatedContainer(
-                  duration: NayaMotion.base,
-                  width: 7,
-                  height: 7,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: selected ? c.accent : c.textMuted,
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    NayaSpace.md,
+                    NayaSpace.sm,
+                    NayaSpace.md,
+                    NayaSpace.sm,
                   ),
-                ),
-                const SizedBox(width: NayaSpace.sm),
-                Flexible(
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 8),
-                    child: AnimatedSwitcher(
-                      duration: NayaMotion.base,
-                      switchInCurve: NayaMotion.decelerate,
-                      switchOutCurve: NayaMotion.accelerate,
-                      transitionBuilder: (child, animation) => FadeTransition(
-                        opacity: animation,
-                        child: SlideTransition(
-                          position: Tween(
-                            begin: const Offset(0, 0.35),
-                            end: Offset.zero,
-                          ).animate(animation),
-                          child: child,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      _Reticle(active: selected),
+                      const SizedBox(width: NayaSpace.sm + 2),
+                      Flexible(
+                        child: AnimatedSwitcher(
+                          duration: NayaMotion.base,
+                          switchInCurve: NayaMotion.decelerate,
+                          switchOutCurve: NayaMotion.accelerate,
+                          transitionBuilder: (child, animation) =>
+                              FadeTransition(
+                                opacity: animation,
+                                child: SlideTransition(
+                                  position: Tween(
+                                    begin: const Offset(0, 0.25),
+                                    end: Offset.zero,
+                                  ).animate(animation),
+                                  child: child,
+                                ),
+                              ),
+                          layoutBuilder: (current, previous) => Stack(
+                            alignment: Alignment.centerLeft,
+                            children: [...previous, ?current],
+                          ),
+                          child: Column(
+                            key: ValueKey('${label ?? ''}|$armed'),
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              if (caption != null)
+                                Text(
+                                  caption,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: context.text.small.copyWith(
+                                    fontSize: 11.5,
+                                    height: 1.2,
+                                    color: armed ? c.accent : c.textMuted,
+                                  ),
+                                ),
+                              Text(
+                                label ?? 'Bir parçaya dokun',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: context.text.small.copyWith(
+                                  height: 1.3,
+                                  fontWeight: selected
+                                      ? FontWeight.w600
+                                      : FontWeight.w400,
+                                  color: selected ? c.text : c.textSecondary,
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
-                      layoutBuilder: (current, previous) => Stack(
-                        alignment: Alignment.centerLeft,
-                        children: [...previous, ?current],
-                      ),
-                      child: Text(
-                        text,
-                        key: ValueKey(text),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: context.text.label.copyWith(
-                          color: selected ? c.text : c.textSecondary,
-                        ),
-                      ),
-                    ),
+                    ],
                   ),
                 ),
                 if (onOpenDetails != null) ...[
-                  const SizedBox(width: NayaSpace.md),
+                  VerticalDivider(width: 1, thickness: 1, color: c.line),
                   _DetailsButton(onPressed: onOpenDetails!),
                 ],
               ],
@@ -528,7 +588,60 @@ class _PartChip extends StatelessWidget {
   }
 }
 
-/// Seçili parçanın ayrıntı sayfasını açan küçük hap düğme.
+/// Nişangâh: ince bir halka ve dört kısa çizgi. Seçim varken vurgu renginde.
+class _Reticle extends StatelessWidget {
+  const _Reticle({required this.active});
+
+  final bool active;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    return TweenAnimationBuilder<Color?>(
+      tween: ColorTween(end: active ? c.accent : c.textMuted),
+      duration: NayaMotion.base,
+      builder: (context, color, _) => CustomPaint(
+        size: const Size.square(14),
+        painter: _ReticlePainter(color ?? c.textMuted, filled: active),
+      ),
+    );
+  }
+}
+
+class _ReticlePainter extends CustomPainter {
+  _ReticlePainter(this.color, {required this.filled});
+
+  final Color color;
+  final bool filled;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = size.center(Offset.zero);
+    final r = size.width / 2;
+    final line = Paint()
+      ..color = color
+      ..strokeWidth = 1.1
+      ..style = PaintingStyle.stroke;
+    canvas.drawCircle(center, r * 0.55, line);
+    for (final d in const [
+      Offset(1, 0),
+      Offset(-1, 0),
+      Offset(0, 1),
+      Offset(0, -1),
+    ]) {
+      canvas.drawLine(center + d * (r * 0.72), center + d * r, line);
+    }
+    if (filled) {
+      canvas.drawCircle(center, r * 0.22, Paint()..color = color);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_ReticlePainter old) =>
+      old.color != color || old.filled != filled;
+}
+
+/// Seçili parçanın ayrıntı sayfasını açan ok; etiketin sağ bölmesi.
 class _DetailsButton extends StatelessWidget {
   const _DetailsButton({required this.onPressed});
 
@@ -537,30 +650,20 @@ class _DetailsButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    return Material(
-      color: c.accent,
-      shape: const StadiumBorder(),
-      child: InkWell(
-        onTap: onPressed,
-        customBorder: const StadiumBorder(),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: NayaSpace.md,
-            vertical: 8,
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                'Ayrıntılar',
-                style: context.text.small.copyWith(
-                  color: c.onAccent,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              const SizedBox(width: NayaSpace.xs),
-              Icon(Icons.arrow_forward, size: 16, color: c.onAccent),
-            ],
+    return Tooltip(
+      message: 'Ayrıntılar',
+      child: Semantics(
+        button: true,
+        label: 'Parçanın ayrıntıları',
+        excludeSemantics: true,
+        child: InkWell(
+          onTap: onPressed,
+          borderRadius: const BorderRadius.horizontal(right: NayaRadius.sm),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: NayaSpace.md),
+            child: Center(
+              child: Icon(Icons.arrow_forward, size: 18, color: c.accent),
+            ),
           ),
         ),
       ),
