@@ -22,6 +22,7 @@ class ModelFrame extends StatefulWidget {
     this.onProgress,
     this.onLoadFailed,
     this.interactive = true,
+    this.reloadToken = 0,
   });
 
   /// Viewer adresine eklenecek sorgu: `embed&model=...&focus=...`.
@@ -40,6 +41,9 @@ class ModelFrame extends StatefulWidget {
 
   /// Model yüklenemediğinde.
   final VoidCallback? onLoadFailed;
+
+  /// Değişince sayfa baştan yüklenir ("Tekrar dene").
+  final int reloadToken;
 
   /// false iken dokunuşlar viewer'a gitmez; üstte bir pencere ya da alt
   /// sayfa açıkken onların tıklamalarını yutmasın diye.
@@ -75,6 +79,12 @@ class _ModelFrameState extends State<ModelFrame> {
   String get _url => viewerUrl.isEmpty
       ? 'assets/assets/viewer/index.html?${widget.query}'
       : '$viewerUrl/?${widget.query}';
+
+  @override
+  void didUpdateWidget(ModelFrame old) {
+    super.didUpdateWidget(old);
+    if (old.reloadToken != widget.reloadToken) _frame.src = _url;
+  }
 
   @override
   void dispose() {

@@ -23,6 +23,7 @@ class ModelLoader extends StatefulWidget {
     required this.ready,
     required this.onFinished,
     this.failed = false,
+    this.onRetry,
   });
 
   final String title;
@@ -38,6 +39,9 @@ class ModelLoader extends StatefulWidget {
 
   /// Kapanış animasyonu bitti; ekran ağaçtan çıkarılabilir.
   final VoidCallback onFinished;
+
+  /// Hata durumunda "Tekrar dene"; verilmezse düğme çıkmaz.
+  final VoidCallback? onRetry;
 
   @override
   State<ModelLoader> createState() => _ModelLoaderState();
@@ -184,10 +188,33 @@ class _ModelLoaderState extends State<ModelLoader>
                       if (widget.failed) ...[
                         const SizedBox(height: NayaSpace.md),
                         Text(
-                          'Bağlantıyı kontrol edip sayfayı yenileyin.',
+                          widget.onRetry == null
+                              ? 'Bağlantıyı kontrol edip sayfayı yenileyin.'
+                              : 'Bağlantıyı kontrol edip tekrar deneyin.',
                           textAlign: TextAlign.center,
                           style: context.text.body,
                         ),
+                        if (widget.onRetry != null) ...[
+                          const SizedBox(height: NayaSpace.lg),
+                          OutlinedButton.icon(
+                            onPressed: widget.onRetry,
+                            icon: const Icon(Icons.refresh_rounded, size: 20),
+                            label: const Text('Tekrar dene'),
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: c.text,
+                              // Arkadaki ızgara düğmenin içinden görünmesin.
+                              backgroundColor: c.surface,
+                              side: BorderSide(color: c.lineStrong),
+                              minimumSize: const Size(160, 48),
+                              textStyle: context.text.body.copyWith(
+                                fontWeight: FontWeight.w600,
+                              ),
+                              shape: const RoundedRectangleBorder(
+                                borderRadius: BorderRadius.all(NayaRadius.md),
+                              ),
+                            ),
+                          ),
+                        ],
                       ],
                     ],
                   ),

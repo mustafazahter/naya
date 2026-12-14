@@ -15,6 +15,7 @@ class ModelFrame extends StatelessWidget {
     this.onProgress,
     this.onLoadFailed,
     this.interactive = true,
+    this.reloadToken = 0,
   });
 
   /// Viewer adresine eklenecek sorgu: `embed&model=...&focus=...`.
@@ -33,6 +34,9 @@ class ModelFrame extends StatelessWidget {
 
   /// Model yüklenemediğinde.
   final VoidCallback? onLoadFailed;
+
+  /// Değişince sayfa baştan yüklenir ("Tekrar dene").
+  final int reloadToken;
 
   /// false iken dokunuşlar viewer'a gitmez; üstte bir pencere ya da alt
   /// sayfa açıkken onların tıklamalarını yutmasın diye.

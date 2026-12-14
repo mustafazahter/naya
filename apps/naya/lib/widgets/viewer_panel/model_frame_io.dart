@@ -32,6 +32,7 @@ class ModelFrame extends StatefulWidget {
     this.onProgress,
     this.onLoadFailed,
     this.interactive = true,
+    this.reloadToken = 0,
   });
 
   /// Viewer adresine eklenecek sorgu: `embed&model=...&focus=...`.
@@ -50,6 +51,9 @@ class ModelFrame extends StatefulWidget {
 
   /// Model yüklenemediğinde.
   final VoidCallback? onLoadFailed;
+
+  /// Değişince sayfa baştan yüklenir ("Tekrar dene").
+  final int reloadToken;
 
   /// false iken dokunuşlar viewer'a gitmez; üstte bir pencere ya da alt
   /// sayfa açıkken onların tıklamalarını yutmasın diye.
@@ -75,7 +79,22 @@ class _ModelFrameState extends State<ModelFrame> {
     _web = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
       ..setBackgroundColor(const Color(0x00000000))
-      ..addJavaScriptChannel('NayaBridge', onMessageReceived: _onMessage);
+      ..addJavaScriptChannel('NayaBridge', onMessageReceived: _onMessage)
+      ..setNavigationDelegate(
+        NavigationDelegate(
+          onWebResourceError: (error) {
+            // Alt kaynaklar (yazı tipi, model) kendi hatasını viewer'dan
+            // bildirir; burada yalnız sayfanın kendisi.
+            if (error.isForMainFrame ?? false) widget.onLoadFailed?.call();
+          },
+          onHttpError: (error) {
+            final path = error.request?.uri.path ?? '';
+            if (path == '/' || path.endsWith('/index.html')) {
+              widget.onLoadFailed?.call();
+            }
+          },
+        ),
+      );
     widget.controller.attach(_send);
     _load();
   }
@@ -83,7 +102,9 @@ class _ModelFrameState extends State<ModelFrame> {
   @override
   void didUpdateWidget(ModelFrame old) {
     super.didUpdateWidget(old);
-    if (old.query != widget.query) _load();
+    if (old.query != widget.query || old.reloadToken != widget.reloadToken) {
+      _load();
+    }
     if (old.controller != widget.controller) {
       old.controller.detach();
       widget.controller.attach(_send);

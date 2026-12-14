@@ -163,6 +163,10 @@ function progress(fraction: number): void {
   send({ type: "progress", value });
 }
 
+// Sayfa açıldı: uygulama viewer'ın çalıştığını bilsin. Hiç ses gelmezse
+// (dosyalar eksik, WebView açılamadı) yükleme ekranı hata gösterir.
+progress(0);
+
 viewer
   .load(model, progress)
   .then(async (parts) => {
