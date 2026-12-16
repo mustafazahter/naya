@@ -482,8 +482,14 @@ class _ScanTrack extends CustomPainter {
     final ping = t < 0.5 ? t * 2 : 2 - t * 2;
     final eased = ping * ping * (3 - 2 * ping);
     final beam = size.width * 0.22;
-    final x = -beam + (size.width + beam) * eased;
-    final rect = Rect.fromLTWH(x, 0, beam, size.height);
+    // Çizgi cetvelin bir ucundan öbürüne gider; çevresindeki ışıltı uçlarda
+    // cetvele kırpılır. CustomPaint kendisi kırpmıyor, ışık kartın dışına
+    // taşıyordu.
+    const stroke = 1.5;
+    final x = stroke / 2 + (size.width - stroke) * eased;
+    final rect = Rect.fromLTWH(x - beam / 2, 0, beam, size.height);
+    canvas.save();
+    canvas.clipRect(Offset.zero & size);
     canvas.drawRect(
       rect,
       Paint()
@@ -496,12 +502,13 @@ class _ScanTrack extends CustomPainter {
         ).createShader(rect),
     );
     canvas.drawLine(
-      Offset(x + beam / 2, 0),
-      Offset(x + beam / 2, size.height),
+      Offset(x, 0),
+      Offset(x, size.height),
       Paint()
         ..color = accent
-        ..strokeWidth = 1.5,
+        ..strokeWidth = stroke,
     );
+    canvas.restore();
   }
 
   @override
