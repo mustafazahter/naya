@@ -14,6 +14,14 @@ S1000D teknik dokümanlarını 3D modellerle birleştiren, yapay zekâ destekli 
 
 **Canlı:** [naya-3a2520b2.edge-5.komuta.app](https://naya-3a2520b2.edge-5.komuta.app)
 
+<p align="center">
+  <a href="assets/lansman/naya-lansman.mp4">
+    <img src="assets/lansman/naya-lansman-kapak.jpg" alt="NAYA lansman videosu" width="720">
+  </a>
+  <br>
+  <sub><a href="assets/lansman/naya-lansman.mp4">Lansman videosu</a> · 48 sn · 1920×1080</sub>
+</p>
+
 Malatya Turgut Özal Üniversitesi, Bilgisayar Mühendisliği Bölümü, Mobil Programlama dersi dönem projesi.
 
 | Belge | İçerik |
